@@ -113,6 +113,11 @@ internal static class WorkbookReferences
 
             RewriteFrameFormulas(sheet.Frame, map, sheet.Name);
             RewriteChartFormulas(sheet.Part, map, sheet.Name);
+            foreach (var element in sheet.Part.TableDefinitionParts.SelectMany(part => part.Table!.Descendants())
+                .Where(element => element is S.CalculatedColumnFormula or S.TotalsRowFormula))
+            {
+                RewriteText(element, map, sheet.Name);
+            }
         }
     }
 

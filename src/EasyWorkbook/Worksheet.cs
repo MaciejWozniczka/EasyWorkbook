@@ -228,6 +228,7 @@ public sealed class Worksheet
     /// <summary>Writes the sheet to its part and tells whether it contains formulas.</summary>
     internal bool Write(SharedStringWriter strings)
     {
+        TableHeaders.Synchronize(this);
         var bounds = Data.Bounds();
         Frame.SheetDimension = new S.SheetDimension { Reference = (bounds ?? CellArea.Cell(1, 1)).ToString() };
         SheetXml.Save(Part, Frame, Data, strings);

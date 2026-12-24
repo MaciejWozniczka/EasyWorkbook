@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using EasyWorkbook.Addressing;
@@ -26,7 +27,7 @@ internal static class SheetCopier
         }
 
         var name = target.Worksheets.IsUsed(source.Name) ? target.Worksheets.CopyName(source.Name) : source.Name;
-        RenameTables(part, target);
+        RenameTables(part, target, data);
         var copy = target.Worksheets.Append(name, part, frame, data);
         target.Worksheets.Place(copy, before, after);
 
@@ -114,7 +115,7 @@ internal static class SheetCopier
         }
     }
 
-    private static void RenameTables(WorksheetPart part, Workbook target)
+    private static void RenameTables(WorksheetPart part, Workbook target, SheetData data)
     {
         var tables = target.Part.WorksheetParts.Where(item => item != part)
             .SelectMany(item => item.TableDefinitionParts)
@@ -130,9 +131,33 @@ internal static class SheetCopier
                 name = table.DisplayName.Value + "_" + number;
             }
 
+            RetargetFormulas(part, data, table.DisplayName.Value!, name);
             table.Id = nextId++;
             table.Name = name;
             table.DisplayName = name;
+        }
+    }
+
+    /// <summary>Formulas of the copy use the copied table, not the original.</summary>
+    private static void RetargetFormulas(WorksheetPart part, SheetData data, string oldName, string newName)
+    {
+        if (oldName == newName)
+        {
+            return;
+        }
+
+        var pattern = new Regex($@"(?<![\p{{L}}\p{{N}}_.]){Regex.Escape(oldName)}(?=\[)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        foreach (var (_, _, cell) in data.CellsIn(CellArea.Sheet))
+        {
+            if (cell.Formula is { RawXml: null } formula)
+            {
+                cell.Formula = formula with { Text = pattern.Replace(formula.Text, newName) };
+            }
+        }
+
+        foreach (var formula in part.TableDefinitionParts.SelectMany(item => item.Table!.Descendants<S.CalculatedColumnFormula>()))
+        {
+            formula.Text = pattern.Replace(formula.Text, newName);
         }
     }
 }
