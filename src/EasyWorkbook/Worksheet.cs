@@ -135,6 +135,9 @@ public sealed partial class Worksheet
     /// <summary>Tables.</summary>
     public ListObjects ListObjects => new(this);
 
+    /// <summary>Pivot tables.</summary>
+    public PivotTables PivotTables => new(this);
+
     /// <summary>Defined names that belong to this sheet.</summary>
     public Names Names { get; }
 
@@ -206,6 +209,7 @@ public sealed partial class Worksheet
     /// Copies the sheet next to another one, which may be in a different workbook of the same application.
     /// Without arguments, copies it to a new workbook. The copy becomes the active sheet.
     /// </summary>
+    /// <remarks>In another workbook, a pivot table works only if its source is on the same sheet. Otherwise only its cells are copied.</remarks>
     /// <param name="Before">Sheet before which to place the copy.</param>
     /// <param name="After">Sheet after which to place the copy.</param>
     public void Copy(Worksheet? Before = null, Worksheet? After = null)

@@ -6,5 +6,6 @@ var folder = Directory.CreateDirectory(args.Length > 0 ? args[0] : "output").Ful
 CellsSample.Create(Path.Combine(folder, "1-cells-and-formulas.xlsx"));
 FormattingSample.Create(Path.Combine(folder, "2-formatting.xlsx"));
 ChartsSample.Create(Path.Combine(folder, "3-charts.xlsx"));
+PivotTablesSample.Create(Path.Combine(folder, "4-pivot-tables.xlsx"));
 
 Console.WriteLine($"Files are in {folder}");

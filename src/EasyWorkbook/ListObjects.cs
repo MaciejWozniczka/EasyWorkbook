@@ -153,7 +153,7 @@ public sealed partial class ListObject
                 throw new ArgumentException($"The name '{value}' is already used.");
             }
 
-            WorkbookReferences.RewriteFormulas(_sheet.Workbook, (formula, _) => TableReferences.RenameTable(formula, oldName, value));
+            WorkbookReferences.RenameTable(_sheet.Workbook, oldName, value);
             Element.Name = value;
             Element.DisplayName = value;
             _sheet.Workbook.MarkChanged();

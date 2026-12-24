@@ -60,9 +60,18 @@ internal static class WorkbookReferences
     public static void RenameSheet(Workbook workbook, string oldName, string newName)
     {
         RewriteFormulas(workbook, (reference, _) => ReplaceSheet(reference, oldName, newName));
-        foreach (var source in PivotSources(workbook, oldName))
+        foreach (var source in PivotSources(workbook, source => source.Sheet, oldName))
         {
             source.Sheet = newName;
+        }
+    }
+
+    public static void RenameTable(Workbook workbook, string oldName, string newName)
+    {
+        RewriteFormulas(workbook, (formula, _) => TableReferences.RenameTable(formula, oldName, newName));
+        foreach (var source in PivotSources(workbook, source => source.Name, oldName))
+        {
+            source.Name = newName;
         }
     }
 
@@ -379,16 +388,19 @@ internal static class WorkbookReferences
 
     private static void MovePivotTables(Workbook workbook, Worksheet sheet, StructuralEdit edit)
     {
-        foreach (var part in sheet.Part.PivotTableParts)
+        foreach (var table in sheet.PivotTables)
         {
-            if (part.PivotTableDefinition?.Location is { Reference.Value: { } reference } location
-                && edit.Apply(A1.Parse(reference)) is { } moved)
+            if (edit.Apply(table.TableRange1.FirstArea) is { } moved)
             {
-                location.Reference = moved.ToString();
+                table.Definition.Location!.Reference = moved.ToString();
+            }
+            else
+            {
+                table.Delete();
             }
         }
 
-        foreach (var source in PivotSources(workbook, sheet.Name))
+        foreach (var source in PivotSources(workbook, source => source.Sheet, sheet.Name))
         {
             if (source.Reference?.Value is { } reference && edit.Apply(A1.Parse(reference)) is { } moved)
             {
@@ -397,9 +409,9 @@ internal static class WorkbookReferences
         }
     }
 
-    private static IEnumerable<S.WorksheetSource> PivotSources(Workbook workbook, string sheet) =>
+    private static IEnumerable<S.WorksheetSource> PivotSources(Workbook workbook, Func<S.WorksheetSource, StringValue?> key, string name) =>
         workbook.Part.PivotTableCacheDefinitionParts
             .Select(part => part.PivotCacheDefinition?.CacheSource?.WorksheetSource)
             .OfType<S.WorksheetSource>()
-            .Where(source => string.Equals(source.Sheet?.Value, sheet, StringComparison.OrdinalIgnoreCase));
+            .Where(source => source.Id is null && string.Equals(key(source)?.Value, name, StringComparison.OrdinalIgnoreCase));
 }
