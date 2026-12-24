@@ -186,7 +186,7 @@ public sealed class ConditionPoint
     public void Modify(XlConditionValueTypes newtype, object? newvalue = null)
     {
         _element.Type = Types[newtype];
-        _element.Val = newvalue is null ? null : RuleStore.ToFormula(_workbook, newvalue);
+        _element.Val = (newvalue is null ? null : RuleStore.ToFormula(_workbook, newvalue)).ToAttribute();
         _workbook.Saved = false;
     }
 }

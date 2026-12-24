@@ -16,6 +16,7 @@ internal static class TestFiles
         {
             var errors = new OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(document)
                 .Select(error => $"{error.Part?.Uri} {error.Path?.XPath}: {error.Description}")
+                .Concat(EmptyAttributes(document))
                 .ToList();
             Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
         }
@@ -23,6 +24,12 @@ internal static class TestFiles
         stream.Position = 0;
         return stream;
     }
+
+    /// <summary>Excel is stricter than the schema about attributes without a value.</summary>
+    private static IEnumerable<string> EmptyAttributes(SpreadsheetDocument document) => document.WorkbookPart!.WorksheetParts
+        .SelectMany(part => part.Worksheet!.Descendants())
+        .Concat(document.WorkbookPart.WorkbookStylesPart?.Stylesheet?.Descendants() ?? [])
+        .SelectMany(element => element.GetAttributes().Where(item => item.Value == string.Empty).Select(item => $"{element.LocalName} has an empty {item.LocalName}"));
 
     /// <summary>Saves the workbook, checks it and opens the result again.</summary>
     public static Workbook Reopen(this Workbook workbook)

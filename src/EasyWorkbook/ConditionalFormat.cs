@@ -141,10 +141,7 @@ public abstract class CellConditionalFormat : ConditionalFormat
             && (pattern.PatternType is null || pattern.PatternType.Value == S.PatternValues.Solid))
         {
             pattern.PatternType = S.PatternValues.Solid;
-            pattern.ForegroundColor = new S.ForegroundColor
-            {
-                Rgb = color.Rgb?.Value, Theme = color.Theme?.Value, Tint = color.Tint?.Value, Indexed = color.Indexed?.Value,
-            };
+            pattern.ForegroundColor = CellColor.Copy<S.ForegroundColor>(color);
         }
 
         return result;
@@ -155,10 +152,7 @@ public abstract class CellConditionalFormat : ConditionalFormat
         if (fill.PatternFill is { ForegroundColor: { } color } pattern && pattern.PatternType?.Value == S.PatternValues.Solid)
         {
             pattern.PatternType = null;
-            pattern.BackgroundColor = new S.BackgroundColor
-            {
-                Rgb = color.Rgb?.Value, Theme = color.Theme?.Value, Tint = color.Tint?.Value, Indexed = color.Indexed?.Value,
-            };
+            pattern.BackgroundColor = CellColor.Copy<S.BackgroundColor>(color);
             pattern.ForegroundColor = null;
         }
 

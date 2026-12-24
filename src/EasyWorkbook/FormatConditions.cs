@@ -89,7 +89,7 @@ public sealed class FormatConditions : VbaCollection<ConditionalFormat>
         };
         var scale = new S.ColorScale(points.Select(point => new S.ConditionalFormatValueObject
         {
-            Type = point.Item1, Val = point.Item1 == S.ConditionalFormatValueObjectValues.Percentile ? "50" : null,
+            Type = point.Item1, Val = (point.Item1 == S.ConditionalFormatValueObjectValues.Percentile ? "50" : null).ToAttribute(),
         }));
         scale.Append(points.Select(point => new S.Color { Rgb = point.Item2 }));
         return new ColorScale(_range.Worksheet, Append(new S.ConditionalFormattingRule(scale) { Type = S.ConditionalFormatValues.ColorScale }));

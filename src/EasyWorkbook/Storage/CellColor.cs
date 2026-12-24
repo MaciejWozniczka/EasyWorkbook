@@ -30,6 +30,15 @@ internal static class CellColor
             ? new T { Auto = true }
             : Create<T>(FromPalette(index));
 
+    /// <summary>The same color as a different element, for example a foreground color as a background color.</summary>
+    public static T Copy<T>(S.ColorType color)
+        where T : S.ColorType, new()
+    {
+        var copy = new T();
+        copy.SetAttributes(color.GetAttributes());
+        return copy;
+    }
+
     public static Color? Resolve(S.ColorType? color, ThemeColors theme)
     {
         if (color is null || color.Auto?.Value == true || color.Indexed?.Value >= AutomaticIndex)

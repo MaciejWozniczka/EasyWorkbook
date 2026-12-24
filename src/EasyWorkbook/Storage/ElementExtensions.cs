@@ -5,6 +5,11 @@ namespace EasyWorkbook.Storage;
 /// <summary>Inserts child elements where the schema wants them.</summary>
 internal static class ElementExtensions
 {
+    /// <summary>
+    /// Leaves out an attribute without text. Assigning a null string directly would write an empty attribute.
+    /// </summary>
+    public static StringValue? ToAttribute(this string? text) => string.IsNullOrEmpty(text) ? null : new StringValue(text);
+
     /// <summary>Replaces the child element of the given type; null removes it.</summary>
     public static void SetChild<T>(this OpenXmlCompositeElement parent, T? child)
         where T : OpenXmlElement

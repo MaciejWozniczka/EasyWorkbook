@@ -53,9 +53,9 @@ public sealed class Hyperlinks : VbaCollection<Hyperlink>
         var element = new S.Hyperlink
         {
             Reference = Anchor.FirstArea.ToString(),
-            Id = relationshipId,
-            Location = string.IsNullOrEmpty(SubAddress) ? null : SubAddress,
-            Tooltip = ScreenTip,
+            Id = relationshipId.ToAttribute(),
+            Location = SubAddress.ToAttribute(),
+            Tooltip = ScreenTip.ToAttribute(),
         };
         sheet.Frame.GetOrAddChild<S.Hyperlinks>().Append(element);
 
@@ -109,7 +109,7 @@ public sealed class Hyperlink
     public string ScreenTip
     {
         get => _element.Tooltip?.Value ?? string.Empty;
-        set => _element.Tooltip = value;
+        set => _element.Tooltip = value.ToAttribute();
     }
 
     /// <summary>Removes the link and keeps cell contents and format.</summary>

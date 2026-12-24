@@ -182,7 +182,7 @@ public sealed partial class ListObject
     public string TableStyle
     {
         get => Element.TableStyleInfo?.Name?.Value ?? string.Empty;
-        set => ChangeStyle(style => style.Name = string.IsNullOrEmpty(value) ? null : value);
+        set => ChangeStyle(style => style.Name = value.ToAttribute());
     }
 
     /// <summary>Shades every other row.</summary>

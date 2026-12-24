@@ -129,12 +129,12 @@ public sealed class Interior
         else if (IsSolid(fill))
         {
             pattern.PatternType = S.PatternValues.Solid;
-            pattern.ForegroundColor = (S.ForegroundColor)color.CloneNode(true);
+            pattern.ForegroundColor = CellColor.Copy<S.ForegroundColor>(color);
             pattern.BackgroundColor = new S.BackgroundColor { Indexed = 64 };
         }
         else
         {
-            pattern.BackgroundColor = new S.BackgroundColor { Rgb = color.Rgb?.Value, Theme = color.Theme?.Value, Tint = color.Tint?.Value };
+            pattern.BackgroundColor = CellColor.Copy<S.BackgroundColor>(color);
         }
     });
 }
