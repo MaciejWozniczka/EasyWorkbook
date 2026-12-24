@@ -45,6 +45,11 @@ internal static class SheetCopier
             copy.Names.AddCopy(item.Element, toCopy(item.Element.Text));
         }
 
+        if (isSameWorkbook && target.HasVBProject)
+        {
+            target.VBProject.CopyDocument(source, copy);
+        }
+
         target.MarkChanged();
         return copy;
     }

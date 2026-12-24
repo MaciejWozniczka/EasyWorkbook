@@ -80,6 +80,18 @@ public sealed class Shapes : VbaNamedCollection<Shape>
         return chart.Shape;
     }
 
+    /// <summary>Adds a drawn shape, for example a button for a macro.</summary>
+    /// <param name="Type">Kind of the shape.</param>
+    /// <param name="Left">Distance in points from the left edge of the sheet.</param>
+    /// <param name="Top">Distance in points from the top edge of the sheet.</param>
+    /// <param name="Width">Width in points.</param>
+    /// <param name="Height">Height in points.</param>
+    public Shape AddShape(MsoAutoShapeType Type, double Left, double Top, double Width, double Height)
+    {
+        var geometry = ShapeBuilder.Geometry(Type);
+        return Add(ShapeBuilder.Create(NewProperties("Shape"), geometry), new ShapeBounds(Left, Top, Width, Height), XlPlacement.xlMoveAndSize);
+    }
+
     internal DrawingsPart DrawingsPart
     {
         get
@@ -118,6 +130,9 @@ public sealed class Shapes : VbaNamedCollection<Shape>
 /// <summary>A picture, chart or other drawing.</summary>
 public sealed class Shape
 {
+    /// <summary>Marks macros of the workbook that contains the drawing.</summary>
+    private const string ThisWorkbookPrefix = "[0]!";
+
     private readonly Worksheet _sheet;
     private OpenXmlCompositeElement _anchor;
 
@@ -155,6 +170,51 @@ public sealed class Shape
     /// <summary>The chart.</summary>
     /// <exception cref="InvalidOperationException">The drawing is not a chart.</exception>
     public Chart Chart => new(this, ChartPart ?? throw new InvalidOperationException($"'{Name}' is not a chart."));
+
+    /// <summary>Name of the macro that runs when the user clicks the drawing, or an empty string.</summary>
+    /// <remarks>Groups do not have a macro of their own.</remarks>
+    public string OnAction
+    {
+        get => MacroOf(Content) is { } macro && macro.StartsWith(ThisWorkbookPrefix, StringComparison.Ordinal)
+            ? macro[ThisWorkbookPrefix.Length..]
+            : MacroOf(Content) ?? string.Empty;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            StringValue macro = value.Length == 0 || value.Contains('!') ? value : ThisWorkbookPrefix + value;
+            switch (Content)
+            {
+                case Xdr.Shape shape:
+                    shape.Macro = macro;
+                    break;
+                case Xdr.Picture picture:
+                    picture.Macro = macro;
+                    break;
+                case Xdr.GraphicFrame frame:
+                    frame.Macro = macro;
+                    break;
+                case Xdr.ConnectionShape line:
+                    line.Macro = macro;
+                    break;
+                default:
+                    throw new InvalidOperationException($"'{Name}' cannot have a macro.");
+            }
+
+            _sheet.Workbook.Saved = false;
+        }
+    }
+
+    /// <summary>Fill of a drawn shape.</summary>
+    public FillFormat Fill => new(_sheet.Workbook, _ => ShapeProperties);
+
+    /// <summary>Outline of a drawn shape or a picture.</summary>
+    public LineFormat Line => new(
+        _sheet.Workbook, isNeeded => isNeeded ? ShapeProperties.GetOrAddChild<A.Outline>() : ShapeProperties.GetFirstChild<A.Outline>());
+
+    /// <summary>Text inside a drawn shape: <c>TextFrame2.TextRange.Text</c>.</summary>
+    /// <exception cref="InvalidOperationException">The drawing cannot have text.</exception>
+    public TextFrame2 TextFrame2 => new(
+        _sheet.Workbook, Content as Xdr.Shape ?? throw new InvalidOperationException($"'{Name}' cannot have text."));
 
     /// <summary>Description read by screen readers.</summary>
     public string AlternativeText
@@ -228,6 +288,9 @@ public sealed class Shape
         ? _sheet.Part.DrawingsPart!.GetPartById(id) as ChartPart
         : null;
 
+    private Xdr.ShapeProperties ShapeProperties => Content.GetFirstChild<Xdr.ShapeProperties>()
+        ?? throw new InvalidOperationException($"'{Name}' has no fill or outline of its own.");
+
     private Xdr.NonVisualDrawingProperties Properties => _anchor.Descendants<Xdr.NonVisualDrawingProperties>().First();
 
     private ShapeBounds Bounds => ShapeAnchor.Read(_sheet, _anchor);
@@ -246,6 +309,15 @@ public sealed class Shape
 
         _sheet.Workbook.Saved = false;
     }
+
+    private static string? MacroOf(OpenXmlElement content) => content switch
+    {
+        Xdr.Shape shape => shape.Macro?.Value,
+        Xdr.Picture picture => picture.Macro?.Value,
+        Xdr.GraphicFrame frame => frame.Macro?.Value,
+        Xdr.ConnectionShape line => line.Macro?.Value,
+        _ => null,
+    };
 
     private static HashSet<string> RelationshipIds(OpenXmlElement root) => root.Descendants()
         .SelectMany(element => element.GetAttributes())

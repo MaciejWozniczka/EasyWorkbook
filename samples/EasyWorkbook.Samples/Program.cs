@@ -7,5 +7,6 @@ CellsSample.Create(Path.Combine(folder, "1-cells-and-formulas.xlsx"));
 FormattingSample.Create(Path.Combine(folder, "2-formatting.xlsx"));
 ChartsSample.Create(Path.Combine(folder, "3-charts.xlsx"));
 PivotTablesSample.Create(Path.Combine(folder, "4-pivot-tables.xlsx"));
+MacrosSample.Create(Path.Combine(folder, "5-macros.xlsm"));
 
 Console.WriteLine($"Files are in {folder}");

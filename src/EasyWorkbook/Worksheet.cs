@@ -58,7 +58,11 @@ public sealed partial class Worksheet
     public int Index => Workbook.Worksheets.TakeWhile(sheet => sheet != this).Count() + 1;
 
     /// <summary>Name of the sheet's module in the macro project, or an empty string.</summary>
-    public string CodeName => Frame.SheetProperties?.CodeName?.Value ?? string.Empty;
+    public string CodeName
+    {
+        get => Frame.SheetProperties?.CodeName?.Value ?? string.Empty;
+        internal set => Frame.GetOrAddChild<S.SheetProperties>().CodeName = value;
+    }
 
     /// <summary>Tells whether the sheet is visible.</summary>
     public XlSheetVisibility Visible

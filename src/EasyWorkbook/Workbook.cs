@@ -21,6 +21,7 @@ public sealed partial class Workbook : IDisposable
 
     private readonly SpreadsheetDocument _package;
     private readonly string _defaultName;
+    private VBProject? _macros;
     private bool _isClosed;
 
     internal Workbook(Application application, SpreadsheetDocument package, string defaultName, string? path = null, bool readOnly = false)
@@ -69,6 +70,13 @@ public sealed partial class Workbook : IDisposable
 
     /// <summary>Cell styles.</summary>
     public Styles Styles { get; }
+
+    /// <summary>True when the workbook has macros.</summary>
+    public bool HasVBProject => Part.VbaProjectPart is not null || _macros is { IsChanged: true };
+
+    /// <summary>Code of macros. In a workbook without macros, a project is created with the first change.</summary>
+    /// <exception cref="InvalidDataException">The project is damaged.</exception>
+    public VBProject VBProject => _macros ??= new VBProject(this);
 
     /// <summary>Sources of pivot tables.</summary>
     public PivotCaches PivotCaches => new(this);
@@ -131,11 +139,18 @@ public sealed partial class Workbook : IDisposable
         Saved = true;
     }
 
-    /// <summary>Writes the workbook to a stream in its current format.</summary>
+    /// <summary>Writes the workbook to a stream.</summary>
     /// <param name="stream">Writable stream. It is left open.</param>
-    public void SaveAs(Stream stream)
+    /// <param name="FileFormat">Format; when omitted, the current one stays.</param>
+    /// <remarks>Saving as .xlsx or .xltx removes macros.</remarks>
+    public void SaveAs(Stream stream, XlFileFormat? FileFormat = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        if (FileFormat is { } format)
+        {
+            ChangeFormat(format);
+        }
+
         Write(stream);
         Saved = true;
     }
@@ -208,12 +223,23 @@ public sealed partial class Workbook : IDisposable
         return (path, byExtension.Value);
     }
 
+    private static bool AllowsMacros(XlFileFormat format) =>
+        format is XlFileFormat.xlOpenXMLWorkbookMacroEnabled or XlFileFormat.xlOpenXMLTemplateMacroEnabled;
+
     private void ChangeFormat(XlFileFormat format)
     {
-        var allowsMacros = format is XlFileFormat.xlOpenXMLWorkbookMacroEnabled or XlFileFormat.xlOpenXMLTemplateMacroEnabled;
-        if (!allowsMacros && Part.VbaProjectPart is { } macros)
+        if (!Formats.ContainsKey(format))
         {
-            Part.DeletePart(macros);
+            throw new ArgumentOutOfRangeException(nameof(format));
+        }
+
+        if (!AllowsMacros(format))
+        {
+            _macros = null;
+            if (Part.VbaProjectPart is { } macros)
+            {
+                Part.DeletePart(macros);
+            }
         }
 
         FileFormat = format;
@@ -241,6 +267,12 @@ public sealed partial class Workbook : IDisposable
     private void Write(Stream target)
     {
         ObjectDisposedException.ThrowIf(_isClosed, this);
+        if (HasVBProject && !AllowsMacros(FileFormat))
+        {
+            throw new InvalidOperationException("A workbook with macros must be saved as .xlsm or .xltm. Use SaveAs with such a name or format.");
+        }
+
+        _macros?.Save();
         if (HasUnusedPivotCaches)
         {
             PivotCaches.RemoveUnused();

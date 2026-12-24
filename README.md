@@ -74,4 +74,6 @@ are not supported.
   secondary axes, data labels, trendlines; column, bar, line, area, pie, doughnut, radar, scatter and bubble
 - Pivot tables: `PivotCaches.Create`, `CreatePivotTable`, `PivotFields`, `Orientation`, `AddDataField`, `PivotItems`,
   `CurrentPage`, `CalculatedFields`, `AutoSort`, `RowAxisLayout`, `TableStyle2`; Excel fills them when the file is opened
+- Macros: `VBProject`, `VBComponents` (`Add`, `Import`, `Export`, `Remove`), `CodeModule` (`Lines`, `AddFromString`, `InsertLines`,
+  `ReplaceLine`, `DeleteLines`), `Shapes.AddShape` with `OnAction`; code is edited, never run
 - `ActiveWindow` (frozen panes, zoom), `PageSetup`, `Tab.Color`, `Protect` for sheets and workbooks
