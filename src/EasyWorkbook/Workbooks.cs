@@ -1,0 +1,142 @@
+using System.IO.Compression;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using S = DocumentFormat.OpenXml.Spreadsheet;
+
+namespace EasyWorkbook;
+
+/// <summary>Open workbooks of an <see cref="Application"/>.</summary>
+public sealed class Workbooks : VbaNamedCollection<Workbook>
+{
+    /// <summary>Files that unpack to more than this are rejected as damaged or malicious.</summary>
+    private const long MaxUnpackedSize = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>The deflate algorithm cannot compress more than this, so small files need no measuring.</summary>
+    private const long MaxCompressionRatio = 1032;
+
+    private readonly Application _application;
+    private readonly List<Workbook> _items = [];
+    private int _created;
+
+    internal Workbooks(Application application) => _application = application;
+
+    private protected override IReadOnlyList<Workbook> Items => _items;
+
+    /// <summary>Creates a workbook with one empty worksheet.</summary>
+    public Workbook Add()
+    {
+        var workbook = CreateEmpty();
+        workbook.Worksheets.Append("Sheet1");
+        return workbook;
+    }
+
+    /// <summary>Opens a file. The file is read into memory and not locked.</summary>
+    /// <param name="Filename">Path of an .xlsx, .xlsm, .xltx or .xltm file.</param>
+    /// <param name="ReadOnly">When true, <see cref="Workbook.Save"/> is not allowed.</param>
+    public Workbook Open(string Filename, bool ReadOnly = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
+        var path = Path.GetFullPath(Filename);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return Open(file, path, ReadOnly);
+    }
+
+    /// <summary>Opens a workbook from a stream. The stream is copied and can be closed afterwards.</summary>
+    /// <param name="stream">Readable stream with the file contents.</param>
+    public Workbook Open(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        return Open(stream, path: null, readOnly: false);
+    }
+
+    /// <summary>Closes all workbooks without saving them.</summary>
+    public void Close()
+    {
+        foreach (var workbook in this)
+        {
+            workbook.Close();
+        }
+    }
+
+    internal Workbook CreateEmpty()
+    {
+        var memory = new MemoryStream();
+        var document = SpreadsheetDocument.Create(memory, SpreadsheetDocumentType.Workbook);
+        var part = document.AddWorkbookPart();
+        part.Workbook = new S.Workbook(new S.BookViews(new S.WorkbookView()), new S.Sheets());
+        return Register(new Workbook(_application, document, $"Book{++_created}"));
+    }
+
+    internal void Remove(Workbook workbook)
+    {
+        _items.Remove(workbook);
+        if (_application.ActiveWorkbook == workbook)
+        {
+            _application.ActiveWorkbook = _items.LastOrDefault();
+        }
+    }
+
+    private protected override string NameOf(Workbook item) => item.Name;
+
+    private Workbook Open(Stream source, string? path, bool readOnly)
+    {
+        var memory = new MemoryStream();
+        source.CopyTo(memory);
+        CheckUnpackedSize(memory);
+        memory.Position = 0;
+        var document = SpreadsheetDocument.Open(memory, isEditable: true);
+        try
+        {
+            return Register(new Workbook(_application, document, $"Book{++_created}", path, readOnly));
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+    }
+
+    private Workbook Register(Workbook workbook)
+    {
+        _items.Add(workbook);
+        _application.ActiveWorkbook = workbook;
+        return workbook;
+    }
+
+    private static void CheckUnpackedSize(MemoryStream file)
+    {
+        file.Position = 0;
+        try
+        {
+            using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+            if (file.Length * MaxCompressionRatio > MaxUnpackedSize && UnpackedSize(archive) > MaxUnpackedSize)
+            {
+                throw new InvalidOperationException("The file unpacks to more than 2 GB and was not opened.");
+            }
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new InvalidDataException(
+                "The file is not an Excel workbook in the .xlsx or .xlsm format. Password-protected and .xls files are not supported.",
+                exception);
+        }
+    }
+
+    /// <summary>Unpacks the entries to measure them, because sizes declared in the file can be false.</summary>
+    private static long UnpackedSize(ZipArchive archive)
+    {
+        var buffer = new byte[81_920];
+        var total = 0L;
+        foreach (var entry in archive.Entries)
+        {
+            using var stream = entry.Open();
+            int read;
+            while (total <= MaxUnpackedSize && (read = stream.Read(buffer)) > 0)
+            {
+                total += read;
+            }
+        }
+
+        return total;
+    }
+}

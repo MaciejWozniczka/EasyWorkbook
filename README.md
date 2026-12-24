@@ -1,1 +1,64 @@
 # EasyWorkbook
+
+Read and write Excel files in .NET with the object model you know from VBA. Excel does not have to be installed,
+so the library works on servers, on Linux and in containers. MIT licensed.
+
+```
+dotnet add package EasyWorkbook
+```
+
+```csharp
+using EasyWorkbook;
+
+using var app = new Application();
+var wb = app.Workbooks.Open("report.xlsx");
+var ws = wb.Worksheets["Data"];
+
+var lastRow = ws.Cells[ws.Rows.Count, 1].End[XlDirection.xlUp].Row;
+
+ws.Cells[lastRow + 1, 1].Value = "Total";
+ws.Cells[lastRow + 1, 2].Formula = $"=SUM(B2:B{lastRow})";
+
+wb.SaveAs("report-done.xlsx");
+```
+
+## From VBA to C#
+
+Names of objects, members, arguments and constants are the same as in VBA. C# needs a few differences:
+
+| VBA | C# |
+| --- | --- |
+| `Range("A1")`, `Cells(1, 1)` | `Range["A1"]`, `Cells[1, 1]` |
+| `rng.Offset(1, 0)`, `rng.Resize(5, 2)` | `rng.Offset[1, 0]`, `rng.Resize[5, 2]` |
+| `rng.End(xlUp)` | `rng.End[XlDirection.xlUp]` |
+| `Range("A1") = 5` | `Range["A1"].Value = 5` |
+| `Sheets.Add After:=ws` | `Sheets.Add(After: ws)` |
+| `rng.Address(False, False)` | `rng.GetAddress(false, false)` |
+| `For Each c In rng` | `foreach (var c in rng)` |
+
+Add `using static EasyWorkbook.XlDirection;` to write just `xlUp`.
+
+## Good to know
+
+- **Formulas are calculated by Excel.** The library stores them and Excel calculates them when it opens the file.
+  Reading the value of a formula you have just written throws an exception. In Protected View, Excel shows results
+  only after "Enable Editing".
+- **Text stays text.** `Value = "123"` stores text, while VBA would convert it to a number. As in VBA, text that
+  starts with `=` becomes a formula; put an apostrophe in front of untrusted text to prevent that.
+- **Nothing is lost.** Parts of a file that the library does not support yet are written back unchanged.
+- **One `Application` per thread.** Instances are independent of each other.
+- **`Range` also exists in `System`.** Use `var`, or add `using Range = EasyWorkbook.Range;`.
+
+## Supported files
+
+`.xlsx`, `.xlsm`, `.xltx` and `.xltm`, on .NET 8 and later. Encrypted files, `.xls`, `.xlsb` and "Strict Open XML"
+are not supported.
+
+## Features
+
+- Workbooks: `Add`, `Open`, `Save`, `SaveAs`, `SaveCopyAs`, `Close`, from paths and streams
+- Worksheets: `Add`, `Copy`, `Move`, `Delete`, `Name`, `Visible`, `UsedRange`
+- Ranges: `Offset`, `Resize`, `End`, `CurrentRegion`, `Union`, `Intersect`, `EntireRow`, `EntireColumn`
+- Data: `Value`, `Value2`, `Text`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`
+- Formulas: `Formula`, `FormulaR1C1`, `FormulaArray`; references are kept correct when cells or sheets move
+- Defined names
