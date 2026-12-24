@@ -256,7 +256,11 @@ public sealed class Workbook : IDisposable
         using (var copy = _package.Clone(buffer, isEditable: true))
         {
             // Changing the type replaces the workbook part, so it is done on the copy.
-            copy.ChangeDocumentType(Formats[FileFormat].Type);
+            var type = Formats[FileFormat].Type;
+            if (copy.DocumentType != type)
+            {
+                copy.ChangeDocumentType(type);
+            }
         }
 
         buffer.Position = 0;

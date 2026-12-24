@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using S = DocumentFormat.OpenXml.Spreadsheet;
@@ -82,17 +83,20 @@ public sealed class Workbooks : VbaNamedCollection<Workbook>
     {
         var memory = new MemoryStream();
         source.CopyTo(memory);
-        CheckUnpackedSize(memory);
-        memory.Position = 0;
-        var document = SpreadsheetDocument.Open(memory, isEditable: true);
+        SpreadsheetDocument? document = null;
         try
         {
+            CheckUnpackedSize(memory);
+            memory.Position = 0;
+            document = SpreadsheetDocument.Open(memory, isEditable: true);
             return Register(new Workbook(_application, document, $"Book{++_created}", path, readOnly));
         }
-        catch
+        catch (Exception exception) when (exception is InvalidDataException or FileFormatException or OpenXmlPackageException or XmlException)
         {
-            document.Dispose();
-            throw;
+            document?.Dispose();
+            throw new InvalidDataException(
+                "The file is damaged or is not in the .xlsx or .xlsm format. Password-protected, .xls and .xlsb files are not supported.",
+                exception);
         }
     }
 
@@ -106,19 +110,10 @@ public sealed class Workbooks : VbaNamedCollection<Workbook>
     private static void CheckUnpackedSize(MemoryStream file)
     {
         file.Position = 0;
-        try
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
+        if (file.Length * MaxCompressionRatio > MaxUnpackedSize && UnpackedSize(archive) > MaxUnpackedSize)
         {
-            using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: true);
-            if (file.Length * MaxCompressionRatio > MaxUnpackedSize && UnpackedSize(archive) > MaxUnpackedSize)
-            {
-                throw new InvalidOperationException("The file unpacks to more than 2 GB and was not opened.");
-            }
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new InvalidDataException(
-                "The file is not an Excel workbook in the .xlsx or .xlsm format. Password-protected and .xls files are not supported.",
-                exception);
+            throw new InvalidOperationException("The file unpacks to more than 2 GB and was not opened.");
         }
     }
 
