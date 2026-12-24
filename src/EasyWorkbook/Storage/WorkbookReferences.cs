@@ -84,59 +84,72 @@ internal static class WorkbookReferences
         return reference with { Sheet = string.Join(':', names) };
     }
 
-    /// <summary>Rewrites formulas in cells, names, rules and charts of the whole workbook.</summary>
+    /// <summary>Rewrites references in cells, names, rules and charts of the whole workbook.</summary>
     /// <param name="workbook">Workbook to update.</param>
     /// <param name="map">Maps each reference.</param>
     /// <param name="skip">Cells whose formulas are already correct.</param>
-    public static void RewriteFormulas(Workbook workbook, ReferenceMap map, Predicate<Cell>? skip = null)
+    public static void RewriteFormulas(Workbook workbook, ReferenceMap map, Predicate<Cell>? skip = null) => RewriteFormulas(
+        workbook, (formula, contextSheet) => FormulaText.Rewrite(formula, reference => map(reference, contextSheet)), skip);
+
+    /// <summary>Rewrites formulas in cells, names, rules and charts of the whole workbook.</summary>
+    /// <param name="workbook">Workbook to update.</param>
+    /// <param name="rewrite">Returns the new text of a formula used on the given sheet, or in a name when it is null.</param>
+    /// <param name="skip">Cells whose formulas are already correct.</param>
+    public static void RewriteFormulas(Workbook workbook, Func<string, string?, string> rewrite, Predicate<Cell>? skip = null)
     {
         foreach (var name in workbook.Document.DefinedNames?.Elements<S.DefinedName>() ?? [])
         {
-            name.Text = FormulaText.Rewrite(name.Text, reference => map(reference, null));
+            name.Text = rewrite(name.Text, null);
         }
 
         foreach (var sheet in workbook.Worksheets)
         {
-            foreach (var (_, _, cell) in sheet.Data.CellsIn(CellArea.Sheet))
-            {
-                if (cell.Formula is not { RawXml: null } formula || skip?.Invoke(cell) == true)
-                {
-                    continue;
-                }
-
-                var text = Rewrite(formula.Text, map, sheet.Name);
-                if (text != formula.Text)
-                {
-                    cell.Formula = formula with { Text = text };
-                }
-            }
-
-            RewriteFrameFormulas(sheet.Frame, map, sheet.Name);
-            RewriteChartFormulas(sheet.Part, map, sheet.Name);
-            foreach (var element in sheet.Part.TableDefinitionParts.SelectMany(part => part.Table!.Descendants())
-                .Where(element => element is S.CalculatedColumnFormula or S.TotalsRowFormula))
-            {
-                RewriteText(element, map, sheet.Name);
-            }
+            Func<string, string> rewriteHere = formula => rewrite(formula, sheet.Name);
+            RewriteCellFormulas(sheet.Data, sheet.Part, rewriteHere, skip);
+            RewriteFrameFormulas(sheet.Frame, rewriteHere);
+            RewriteChartFormulas(sheet.Part, rewriteHere);
         }
     }
 
-    public static void RewriteFrameFormulas(S.Worksheet frame, ReferenceMap map, string contextSheet)
+    public static void RewriteCellFormulas(SheetData data, WorksheetPart part, Func<string, string> rewrite, Predicate<Cell>? skip = null)
+    {
+        foreach (var (_, _, cell) in data.CellsIn(CellArea.Sheet))
+        {
+            if (cell.Formula is not { RawXml: null } formula || skip?.Invoke(cell) == true)
+            {
+                continue;
+            }
+
+            var text = rewrite(formula.Text);
+            if (text != formula.Text)
+            {
+                cell.Formula = formula with { Text = text };
+            }
+        }
+
+        foreach (var element in part.TableDefinitionParts.SelectMany(item => item.Table!.Descendants())
+            .Where(element => element is S.CalculatedColumnFormula or S.TotalsRowFormula))
+        {
+            RewriteText(element, rewrite);
+        }
+    }
+
+    public static void RewriteFrameFormulas(S.Worksheet frame, Func<string, string> rewrite)
     {
         foreach (var element in frame.Descendants())
         {
             if (element is S.Hyperlink { Location.Value: { } location } hyperlink)
             {
-                hyperlink.Location = Rewrite(location, map, contextSheet);
+                hyperlink.Location = rewrite(location);
             }
             else if (element.LocalName is "formula" or "formula1" or "formula2" or "f" && !element.HasChildren)
             {
-                RewriteText(element, map, contextSheet);
+                RewriteText(element, rewrite);
             }
         }
     }
 
-    public static void RewriteChartFormulas(WorksheetPart part, ReferenceMap map, string contextSheet)
+    public static void RewriteChartFormulas(WorksheetPart part, Func<string, string> rewrite)
     {
         IEnumerable<OpenXmlPart> charts = part.DrawingsPart is { } drawings
             ? drawings.ChartParts.Cast<OpenXmlPart>().Concat(drawings.ExtendedChartParts)
@@ -147,19 +160,16 @@ internal static class WorkbookReferences
             {
                 if (element.LocalName == "f" && !element.HasChildren)
                 {
-                    RewriteText(element, map, contextSheet);
+                    RewriteText(element, rewrite);
                 }
             }
         }
     }
 
-    private static string Rewrite(string formula, ReferenceMap map, string contextSheet) =>
-        FormulaText.Rewrite(formula, reference => map(reference, contextSheet));
-
-    private static void RewriteText(OpenXmlElement element, ReferenceMap map, string contextSheet)
+    private static void RewriteText(OpenXmlElement element, Func<string, string> rewrite)
     {
         var text = element.InnerText;
-        var rewritten = Rewrite(text, map, contextSheet);
+        var rewritten = rewrite(text);
         if (rewritten == text)
         {
             return;
@@ -270,13 +280,7 @@ internal static class WorkbookReferences
             var area = A1.Parse(table.Reference!.Value!);
             if (edit.Apply(area) is not { } moved)
             {
-                var id = sheet.Part.GetIdOfPart(part);
-                foreach (var link in sheet.Frame.Descendants<S.TablePart>().Where(item => item.Id?.Value == id).ToList())
-                {
-                    link.Remove();
-                }
-
-                sheet.Part.DeletePart(part);
+                Tables.Delete(sheet, part);
                 continue;
             }
 

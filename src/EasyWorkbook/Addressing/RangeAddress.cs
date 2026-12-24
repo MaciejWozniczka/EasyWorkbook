@@ -30,6 +30,12 @@ internal static partial class RangeAddress
                 continue;
             }
 
+            if (ListObjects.FindRange(sheet.Workbook, text) is { } tableRange && tableRange.Worksheet == sheet)
+            {
+                areas.AddRange(tableRange.CellAreas);
+                continue;
+            }
+
             var target = (sheet.Names.Find(text) ?? sheet.Workbook.Names.Find(text))?.TryGetRange();
             if (target is null || target.Worksheet != sheet)
             {
@@ -42,8 +48,8 @@ internal static partial class RangeAddress
         return new Range(sheet, [.. areas]);
     }
 
-    /// <summary>A comma that is not inside a quoted sheet name.</summary>
-    [GeneratedRegex(@",(?=(?:[^']*'[^']*')*[^']*$)")]
+    /// <summary>A comma that is not inside a quoted sheet name or brackets.</summary>
+    [GeneratedRegex(@",(?![^\[]*\])(?=(?:[^']*'[^']*')*[^']*$)")]
     private static partial Regex ListSeparator();
 
     [GeneratedRegex(@"^(?:'(?<sheet>(?:[^']|'')+)'|(?<sheet>[^'!]+))!(?<area>[^!]+)$")]

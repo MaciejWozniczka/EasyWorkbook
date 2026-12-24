@@ -20,6 +20,9 @@ public sealed class Application : IDisposable
     /// <summary>The active sheet of the active workbook.</summary>
     public Worksheet? ActiveSheet => ActiveWorkbook?.ActiveSheet;
 
+    /// <summary>View settings of the active sheet, such as frozen panes and zoom.</summary>
+    public Window ActiveWindow => new(ActiveWorkbook ?? throw new InvalidOperationException("No workbook is open."));
+
     /// <summary>
     /// <see cref="XlCalculationState.xlPending"/> after cells of any open workbook changed: formula results read
     /// from the file may then be out of date until Excel opens the saved file.

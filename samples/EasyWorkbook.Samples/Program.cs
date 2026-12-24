@@ -4,5 +4,6 @@ using EasyWorkbook.Samples;
 var folder = Directory.CreateDirectory(args.Length > 0 ? args[0] : "output").FullName;
 
 CellsSample.Create(Path.Combine(folder, "1-cells-and-formulas.xlsx"));
+FormattingSample.Create(Path.Combine(folder, "2-formatting.xlsx"));
 
 Console.WriteLine($"Files are in {folder}");

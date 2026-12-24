@@ -70,6 +70,19 @@ internal static partial class NumberFormats
         return visible.IndexOfAny(['y', 'Y', 'm', 'M', 'd', 'D', 'h', 'H', 's', 'S']) >= 0;
     }
 
+    /// <summary>
+    /// Puts words such as <c>zł</c> in quotes, as Excel does when a format is typed. Files with unquoted words are
+    /// reported as damaged.
+    /// </summary>
+    public static string QuoteText(string code) =>
+        Words().Replace(code, match => match.Groups["word"].Success ? $"\"{match.Value}\"" : match.Value);
+
+    /// <summary>A run of letters with any letter that is not a format code; quoted and escaped text is skipped.</summary>
+    [GeneratedRegex(
+        @"""[^""]*""|\\.|_.|\*.|\[[^\]]*\]|General|AM/PM|A/P|(?<=d)(?<word>T)(?=h)|(?<![\p{L}])(?!d+Th)(?<word>(?=\p{L}*[^\P{L}dmyhsegb])\p{L}+)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Words();
+
     /// <summary>Quoted text, escaped characters and brackets other than elapsed time such as <c>[h]</c>.</summary>
     [GeneratedRegex(@"""[^""]*""|\\.|_.|\*.|\[(?!h+\]|m+\]|s+\])[^\]]*\]|General", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LiteralParts();

@@ -114,7 +114,7 @@ public sealed partial class Range
             case XlCVError error:
                 return ErrorText.Format(error);
             default:
-                var format = new NumberFormat(Worksheet.Workbook.Styles.NumberFormat(style));
+                var format = new NumberFormat(Worksheet.Workbook.StyleRegistry.NumberFormat(style));
                 return format.IsValid
                     ? format.Format(value, CultureInfo.CurrentCulture, Worksheet.Workbook.Date1904)
                     : Convert.ToString(value, CultureInfo.CurrentCulture)!;
@@ -165,7 +165,7 @@ public sealed partial class Range
                     var item = read(row - area.Top, column - area.Left);
                     if (item is string { Length: > 1 } text && text[0] == '=')
                     {
-                        WriteCell(row, column, null, new CellFormula(toA1(text[1..], row, column)));
+                        WriteCell(row, column, null, new CellFormula(TableReferences.ExpandThisRow(toA1(text[1..], row, column), () => TableAt(row, column))));
                     }
                     else
                     {
@@ -209,14 +209,14 @@ public sealed partial class Range
                 $"The formula in {Worksheet.Name}!{A1.CellName(row, column)} has no result yet. Excel calculates it when it opens the saved file.");
         }
 
-        return convertDates && cell.Value is double number && Worksheet.Workbook.Styles.IsDate(cell.Style)
+        return convertDates && cell.Value is double number && Worksheet.Workbook.StyleRegistry.IsDate(cell.Style)
             ? Worksheet.Workbook.ToDate(number) ?? cell.Value
             : cell.PlainValue;
     }
 
     private void WriteConstant(int row, int column, object? value)
     {
-        var styles = Worksheet.Workbook.Styles;
+        var styles = Worksheet.Workbook.StyleRegistry;
         var isForcedText = value is string { Length: > 0 } quoted && quoted[0] == '\'';
         var cell = WriteCell(row, column, isForcedText ? ((string)value!)[1..] : ToCellValue(value), null);
         if (cell is null)
@@ -243,6 +243,8 @@ public sealed partial class Range
         cell.SetContent(value, formula);
         return cell;
     }
+
+    private string? TableAt(int row, int column) => Worksheet.ListObjects.At(row, column)?.Name;
 
     private object? ReadFormula(int row, int column, Func<string, int, int, string> convert)
     {

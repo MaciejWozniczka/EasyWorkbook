@@ -43,6 +43,9 @@ Add `using static EasyWorkbook.XlDirection;` to write just `xlUp`.
 - **Formulas are calculated by Excel.** The library stores them and Excel calculates them when it opens the file.
   Reading the value of a formula you have just written throws an exception. In Protected View, Excel shows results
   only after "Enable Editing".
+- **`AutoFit` is approximate.** Text is measured without fonts, and formulas that Excel has not calculated yet are
+  skipped.
+- **Protection is not encryption.** `Protect` prevents accidental changes, and this library ignores it.
 - **Text stays text.** `Value = "123"` stores text, while VBA would convert it to a number. As in VBA, text that
   starts with `=` becomes a formula; put an apostrophe in front of untrusted text to prevent that.
 - **Nothing is lost.** Parts of a file that the library does not support yet are written back unchanged.
@@ -62,3 +65,9 @@ are not supported.
 - Data: `Value`, `Value2`, `Text`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`
 - Formulas: `Formula`, `FormulaR1C1`, `FormulaArray`; references are kept correct when cells or sheets move
 - Defined names
+- Formats: `Font`, `Interior`, `Borders`, `NumberFormat`, alignment, `Style`, `Merge`, `ColumnWidth`, `RowHeight`,
+  `AutoFit`, `Group`
+- Conditional formats: values, formulas, text, highest values, averages, duplicates, color scales, data bars, icon sets
+- Tables: `ListObjects`, `ListColumns`, `ListRows`, totals, and references such as `Range["Orders[Price]"]` and `[@Price]`
+- `AutoFilter`, `Validation`, `Hyperlinks`, comments, `Shapes.AddPicture`
+- `ActiveWindow` (frozen panes, zoom), `PageSetup`, `Tab.Color`, `Protect` for sheets and workbooks

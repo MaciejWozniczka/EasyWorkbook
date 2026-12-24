@@ -15,6 +15,22 @@ internal sealed class ColumnStore(S.Worksheet frame)
 
     public uint StyleOf(int column) => Find(column)?.Style?.Value ?? 0;
 
+    /// <summary>Formats of the given columns; 0 stands for columns without one.</summary>
+    public IEnumerable<uint> StylesIn(int first, int last)
+    {
+        var covered = 0;
+        foreach (var item in In(first, last))
+        {
+            covered += Math.Min((int)item.Max!.Value, last) - Math.Max((int)item.Min!.Value, first) + 1;
+            yield return item.Style?.Value ?? 0;
+        }
+
+        if (covered < last - first + 1)
+        {
+            yield return 0;
+        }
+    }
+
     /// <summary>Applies a change to exactly the given columns, splitting ranges at the edges and filling gaps.</summary>
     public void Update(int first, int last, Action<S.Column> change)
     {
@@ -51,21 +67,6 @@ internal sealed class ColumnStore(S.Worksheet frame)
 
     private IEnumerable<S.Column> Items => frame.GetFirstChild<S.Columns>()?.Elements<S.Column>() ?? [];
 
-    private S.Columns Container
-    {
-        get
-        {
-            if (frame.GetFirstChild<S.Columns>() is { } existing)
-            {
-                return existing;
-            }
-
-            var columns = new S.Columns();
-            frame.AddChild(columns);
-            return columns;
-        }
-    }
-
     private void AddGap(int first, int last, Action<S.Column> change)
     {
         if (first > last)
@@ -75,7 +76,7 @@ internal sealed class ColumnStore(S.Worksheet frame)
 
         var item = new S.Column { Min = (uint)first, Max = (uint)last };
         change(item);
-        Container.Append(item);
+        frame.GetOrAddChild<S.Columns>().Append(item);
     }
 
     private static S.Column Isolate(S.Column item, int first, int last)

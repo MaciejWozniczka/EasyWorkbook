@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using EasyWorkbook.Storage;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EasyWorkbook;
@@ -65,6 +66,7 @@ public sealed class Workbooks : VbaNamedCollection<Workbook>
         var document = SpreadsheetDocument.Create(memory, SpreadsheetDocumentType.Workbook);
         var part = document.AddWorkbookPart();
         part.Workbook = new S.Workbook(new S.BookViews(new S.WorkbookView()), new S.Sheets());
+        part.AddNewPart<ThemePart>().Theme = DefaultTheme.Create();
         return Register(new Workbook(_application, document, $"Book{++_created}"));
     }
 
