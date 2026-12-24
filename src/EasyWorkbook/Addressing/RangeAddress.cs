@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using EasyWorkbook.Formulas;
 
 namespace EasyWorkbook.Addressing;
 
@@ -46,6 +47,30 @@ internal static partial class RangeAddress
         }
 
         return new Range(sheet, [.. areas]);
+    }
+
+    /// <summary>Returns the cells a formula points at, or null when it is more than a reference with a sheet name.</summary>
+    public static Range? FromFormula(Workbook workbook, string formula)
+    {
+        Worksheet? sheet = null;
+        var areas = new List<CellArea>();
+        var isRange = true;
+        var rest = FormulaText.Rewrite(formula, reference =>
+        {
+            var target = reference.Sheet is null || reference.IsExternal ? null : workbook.Worksheets.Find(reference.Sheet);
+            if (target is null || reference.Area is not { } area || (sheet is not null && sheet != target))
+            {
+                isRange = false;
+                return reference;
+            }
+
+            sheet = target;
+            areas.Add(area);
+            return reference with { Sheet = null, First = null, Last = null };
+        });
+        return isRange && sheet is not null && rest.All(character => character is ',' or '(' or ')')
+            ? new Range(sheet, [.. areas])
+            : null;
     }
 
     /// <summary>A comma that is not inside a quoted sheet name or brackets.</summary>

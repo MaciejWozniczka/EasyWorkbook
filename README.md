@@ -70,4 +70,6 @@ are not supported.
 - Conditional formats: values, formulas, text, highest values, averages, duplicates, color scales, data bars, icon sets
 - Tables: `ListObjects`, `ListColumns`, `ListRows`, totals, and references such as `Range["Orders[Price]"]` and `[@Price]`
 - `AutoFilter`, `Validation`, `Hyperlinks`, comments, `Shapes.AddPicture`
+- Charts: `ChartObjects.Add`, `Shapes.AddChart2`, `SetSourceData`, `SeriesCollection`, `Axes`, combination charts,
+  secondary axes, data labels, trendlines; column, bar, line, area, pie, doughnut, radar, scatter and bubble
 - `ActiveWindow` (frozen panes, zoom), `PageSetup`, `Tab.Color`, `Protect` for sheets and workbooks

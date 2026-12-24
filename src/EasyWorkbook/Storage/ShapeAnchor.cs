@@ -1,5 +1,6 @@
 using System.Globalization;
 using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
 using Xdr = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 
 namespace EasyWorkbook.Storage;
@@ -11,6 +12,12 @@ internal readonly record struct ShapeBounds(double Left, double Top, double Widt
 internal static class ShapeAnchor
 {
     private const double EmusPerPoint = 12700;
+
+    /// <summary>Lists the anchors on a sheet, also those that Excel wraps for older versions, as it does with embedded objects.</summary>
+    public static IEnumerable<OpenXmlCompositeElement> In(WorksheetPart part) => (part.DrawingsPart?.WorksheetDrawing?.ChildElements ?? default)
+        .SelectMany(item => item is AlternateContent ? item.ChildElements.SelectMany(option => option.ChildElements) : [item])
+        .Where(item => item is Xdr.TwoCellAnchor or Xdr.OneCellAnchor or Xdr.AbsoluteAnchor)
+        .Cast<OpenXmlCompositeElement>();
 
     public static ShapeBounds Read(Worksheet sheet, OpenXmlElement anchor)
     {

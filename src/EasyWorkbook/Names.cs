@@ -131,28 +131,7 @@ public sealed class Name
         _workbook.MarkChanged();
     }
 
-    internal Range? TryGetRange()
-    {
-        Worksheet? sheet = null;
-        var areas = new List<CellArea>();
-        var isRange = true;
-        var rest = Formulas.FormulaText.Rewrite(Element.Text, reference =>
-        {
-            var target = reference.Sheet is null || reference.IsExternal ? null : _workbook.Worksheets.Find(reference.Sheet);
-            if (target is null || reference.Area is not { } area || (sheet is not null && sheet != target))
-            {
-                isRange = false;
-                return reference;
-            }
-
-            sheet = target;
-            areas.Add(area);
-            return reference with { Sheet = null, First = null, Last = null };
-        });
-        return isRange && sheet is not null && rest.All(character => character is ',' or '(' or ')')
-            ? new Range(sheet, [.. areas])
-            : null;
-    }
+    internal Range? TryGetRange() => RangeAddress.FromFormula(_workbook, Element.Text);
 
     private string SheetAt(uint position) =>
         _workbook.Document.Sheets!.Elements<S.Sheet>().ElementAt((int)position).Name!.Value!;
