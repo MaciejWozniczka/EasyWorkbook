@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        dotnet: ['8.0', '9.0', '10.0', '11.0']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            ${{ matrix.dotnet }}.x
+            11.0.x
+      - run: dotnet test tests/EasyWorkbook.Tests -c Release -p:TestTargetFramework=net${{ matrix.dotnet }}

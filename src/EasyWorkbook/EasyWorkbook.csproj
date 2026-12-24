@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>EasyWorkbook</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Maciej Woźniczka</Authors>
+    <Description>Read and write Excel .xlsx and .xlsm files from .NET with an object model that mirrors VBA. No Excel installation required.</Description>
+    <PackageTags>excel;xlsx;xlsm;vba;spreadsheet;workbook;openxml</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/MaciejWozniczka/EasyWorkbook</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MaciejWozniczka/EasyWorkbook</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="EasyWorkbook.Tests" />
+  </ItemGroup>
+
+</Project>
