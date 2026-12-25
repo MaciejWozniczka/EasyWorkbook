@@ -61,11 +61,8 @@ public readonly struct RangeEnd
             var limit = step < 0 ? 1 : isVertical ? CellArea.MaxRow : CellArea.MaxColumn;
             var position = isVertical ? row : column;
 
-            var occupied = (isVertical
-                    ? data.CellsIn(new CellArea(1, column, CellArea.MaxRow, column)).Where(item => !item.Cell.IsEmpty).Select(item => item.Row)
-                    : data.CellsIn(new CellArea(row, 1, row, CellArea.MaxColumn)).Where(item => !item.Cell.IsEmpty).Select(item => item.Column))
-                .Where(item => step > 0 ? item >= position : item <= position);
-            var target = Find(step > 0 ? occupied : occupied.Reverse(), position, step, limit);
+            var occupied = isVertical ? data.OccupiedRows(column, position, step) : data.OccupiedColumns(row, position, step);
+            var target = Find(occupied, position, step, limit);
             return new Range(_range.Worksheet, [isVertical ? CellArea.Cell(target, column) : CellArea.Cell(row, target)]);
         }
     }

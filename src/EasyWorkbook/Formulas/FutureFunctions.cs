@@ -3,12 +3,18 @@ using System.Text.RegularExpressions;
 namespace EasyWorkbook.Formulas;
 
 /// <summary>
-/// Functions added after Excel 2007 are stored in files with an <c>_xlfn.</c> prefix that users never see.
+/// Functions added after Excel 2007 are stored in files with an <c>_xlfn.</c> prefix that users never see. Names
+/// defined by LET and LAMBDA have the prefix <c>_xlpm.</c>.
 /// </summary>
 internal static partial class FutureFunctions
 {
     private const string Prefix = "_xlfn.";
     private const string WorksheetPrefix = "_xlfn._xlws.";
+
+    private const string ParameterPrefix = "_xlpm.";
+
+    /// <summary>Pattern of a single cell, with or without a sheet.</summary>
+    private const string Cell = @"(?:(?:'(?:[^']|'')*'|[\p{L}\p{N}_.]+)!)?\$?[A-Za-z]{1,3}\$?[0-9]{1,7}";
 
     private static readonly HashSet<string> WorksheetNames = new(StringComparer.OrdinalIgnoreCase) { "FILTER", "SORT" };
 
@@ -34,30 +40,99 @@ internal static partial class FutureFunctions
         "WEIBULL.DIST", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR", "Z.TEST",
     };
 
-    public static string AddPrefixes(string formula) => FunctionCall().Replace(formula, match =>
+    public static string AddPrefixes(string formula)
     {
-        var name = match.Groups["name"];
-        if (!name.Success)
+        var text = AddParameterPrefixes(formula);
+        return Token().Replace(text, match =>
         {
-            return match.Value;
+            if (match.Groups["spill"].Success)
+            {
+                return $"{Prefix}ANCHORARRAY({match.Groups["spill"].Value})";
+            }
+
+            var end = match.Index + match.Length;
+            var name = end < text.Length && text[end] == '(' ? match.Groups["name"].Value : string.Empty;
+            return WorksheetNames.Contains(name) ? WorksheetPrefix + name
+                : Names.Contains(name) ? Prefix + name
+                : match.Value;
+        });
+    }
+
+    /// <summary>
+    /// Returns the formula as users see it. A prefix that <see cref="AddPrefixes"/> would not restore stays visible, so
+    /// that a formula with an unknown function is saved exactly as it was.
+    /// </summary>
+    public static string RemovePrefixes(string formula)
+    {
+        if (!formula.Contains("_xl", StringComparison.OrdinalIgnoreCase))
+        {
+            return formula;
         }
 
-        if (WorksheetNames.Contains(name.Value))
+        var visible = StoredPrefix().Replace(formula, match => match.Groups["spill"].Success ? match.Groups["spill"].Value + "#"
+            : match.Groups["prefix"].Success ? string.Empty
+            : match.Value);
+        return AddPrefixes(visible) == formula ? visible : formula;
+    }
+
+    private static string AddParameterPrefixes(string formula)
+    {
+        if (!formula.Contains("LET(", StringComparison.OrdinalIgnoreCase) && !formula.Contains("LAMBDA(", StringComparison.OrdinalIgnoreCase))
         {
-            return WorksheetPrefix + name.Value;
+            return formula;
         }
 
-        return Names.Contains(name.Value) ? Prefix + name.Value : match.Value;
-    });
+        var tokens = Token().Matches(formula).Where(match => !match.Groups["other"].Success).ToList();
+        var parameters = new SortedSet<int>();
+        var open = new Stack<(int Token, List<int> Arguments)>();
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            switch (tokens[index].Value)
+            {
+                case "(" or "{":
+                    open.Push((index, [index + 1]));
+                    break;
+                case "," when open.Count > 0:
+                    open.Peek().Arguments.Add(index + 1);
+                    break;
+                case ")" or "}" when open.Count > 0:
+                    var (start, arguments) = open.Pop();
+                    var function = start > 0 && tokens[start].Value == "(" ? tokens[start - 1].Value.ToUpperInvariant() : null;
+                    if (function is "LET" or "LAMBDA")
+                    {
+                        // All arguments but the last one define names; in LET every other one is a value.
+                        var names = arguments.SkipLast(1)
+                            .Where((_, position) => function == "LAMBDA" || position % 2 == 0)
+                            .Select(argument => tokens[argument].Value)
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        parameters.UnionWith(Enumerable.Range(start, index - start)
+                            .Where(item => tokens[item].Groups["name"].Success && names.Contains(tokens[item].Value))
+                            .Select(item => tokens[item].Index));
+                    }
 
-    public static string RemovePrefixes(string formula) =>
-        formula.Contains(Prefix, StringComparison.OrdinalIgnoreCase)
-            ? StoredPrefix().Replace(formula, match => match.Value[0] == '"' ? match.Value : string.Empty)
-            : formula;
+                    break;
+            }
+        }
 
-    [GeneratedRegex(@"""(?:[^""]|"""")*""|'(?:[^']|'')*'|(?<![\p{L}\p{N}_.])(?<name>[A-Za-z][A-Za-z0-9.]*)(?=\()", RegexOptions.CultureInvariant)]
-    private static partial Regex FunctionCall();
+        foreach (var position in parameters.Reverse())
+        {
+            formula = formula.Insert(position, ParameterPrefix);
+        }
 
-    [GeneratedRegex(@"""(?:[^""]|"""")*""|_xlfn\.(?:_xlws\.)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        return formula;
+    }
+
+    /// <summary>Names, brackets and commas. Text in quotes, sheet names and structured references are one token each.</summary>
+    [GeneratedRegex(
+        @"(?<![\p{L}\p{N}_.])(?<spill>" + Cell + @")\#"
+        + @"|(?<other>""(?:[^""]|"""")*""|'(?:[^']|'')*'|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\])"
+        + @"|(?<![\p{L}\p{N}_.])(?<name>[\p{L}_][\p{L}\p{N}_.]*)"
+        + @"|[(),{}]",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex Token();
+
+    [GeneratedRegex(
+        @"""(?:[^""]|"""")*""|_xlfn\.ANCHORARRAY\((?<spill>" + Cell + @")\)|(?<prefix>_xlfn\.(?:_xlws\.)?|_xlpm\.)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StoredPrefix();
 }

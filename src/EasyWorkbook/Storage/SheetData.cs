@@ -85,6 +85,16 @@ internal sealed class SheetData
         }
     }
 
+    /// <summary>Rows with contents in the column, walking from the given one down (1) or up (-1).</summary>
+    public IEnumerable<int> OccupiedRows(int column, int from, int step) => Walk(_rows, from, step)
+        .Where(item => item.Value.Cells.TryGetValue(column, out var cell) && !cell.IsEmpty)
+        .Select(item => item.Key);
+
+    /// <summary>Columns with contents in the row, walking from the given one right (1) or left (-1).</summary>
+    public IEnumerable<int> OccupiedColumns(int row, int from, int step) => FindRow(row) is { } data
+        ? Walk(data.Cells, from, step).Where(item => !item.Value.IsEmpty).Select(item => item.Key)
+        : [];
+
     public bool HasContent(CellArea area) => CellsIn(area).Any(item => !item.Cell.IsEmpty);
 
     /// <summary>Removes the cells of the area, including their formats.</summary>
@@ -186,6 +196,16 @@ internal sealed class SheetData
         }
 
         return result;
+    }
+
+    private static IEnumerable<KeyValuePair<int, T>> Walk<T>(SortedList<int, T> items, int from, int step)
+    {
+        for (var index = step > 0 ? LowerBound(items.Keys, from) : LowerBound(items.Keys, from + 1) - 1;
+            index >= 0 && index < items.Count;
+            index += step)
+        {
+            yield return new KeyValuePair<int, T>(items.Keys[index], items.Values[index]);
+        }
     }
 
     private static IEnumerable<KeyValuePair<int, T>> Between<T>(SortedList<int, T> items, int low, int high)

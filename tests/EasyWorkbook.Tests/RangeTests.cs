@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace EasyWorkbook.Tests;
 
 public class RangeTests : SheetTest
@@ -209,5 +211,69 @@ public class RangeTests : SheetTest
         Assert.Contains("2026", Ws.Range["A1"].Text);
         Assert.Equal(1.5.ToString(), Ws.Range["A2"].Text);
         Assert.Equal(string.Empty, Ws.Range["A3"].Text);
+    }
+
+    [Fact]
+    public void End_walks_over_blocks_in_every_direction()
+    {
+        foreach (var address in new[] { "B2", "B3", "B4", "B7", "D2", "E2" })
+        {
+            Ws.Range[address].Value = 1;
+        }
+
+        Ws.Range["B9"].Font.Bold = true;
+
+        Assert.Equal("$B$4", Ws.Range["B2"].End[XlDirection.xlDown].Address);
+        Assert.Equal("$B$7", Ws.Range["B4"].End[XlDirection.xlDown].Address);
+        Assert.Equal("$B$1048576", Ws.Range["B7"].End[XlDirection.xlDown].Address);
+        Assert.Equal("$B$7", Ws.Cells[Ws.Rows.Count, 2].End[XlDirection.xlUp].Address);
+        Assert.Equal("$B$4", Ws.Range["B7"].End[XlDirection.xlUp].Address);
+        Assert.Equal("$B$2", Ws.Range["B4"].End[XlDirection.xlUp].Address);
+        Assert.Equal("$B$1", Ws.Range["B2"].End[XlDirection.xlUp].Address);
+        Assert.Equal("$D$2", Ws.Range["B2"].End[XlDirection.xlToRight].Address);
+        Assert.Equal("$E$2", Ws.Cells[2, Ws.Columns.Count].End[XlDirection.xlToLeft].Address);
+        Assert.Equal("$A$5", Ws.Range["E5"].End[XlDirection.xlToLeft].Address);
+    }
+
+    [Fact]
+    public void Dates_are_shown_in_the_regional_format_and_must_be_known_to_Excel()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("pl-PL");
+            Ws.Range["A1"].Value = new DateTime(2026, 12, 24);
+            Assert.Equal("24.12.2026", Ws.Range["A1"].Text);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+
+        Ws.Range["A2"].Value = new DateTime(1899, 12, 30, 12, 0, 0);
+        Assert.Equal(0.5, Ws.Range["A2"].Value2);
+        Ws.Range["A3"].Value = TimeSpan.FromHours(30);
+        Ws.Range["A4"].Value = Ws.Range["A3"].Value;
+        Assert.Equal(1.25, Ws.Range["A4"].Value2);
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Value = default(DateTime));
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Value = new DateTime(1899, 12, 29));
+    }
+
+    [Fact]
+    public void Broken_formulas_do_not_reach_the_file()
+    {
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Formula = "=SUM(1;2)");
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].FormulaArray = "=SUM(1");
+        Assert.Throws<ArgumentException>(() => Wb.Names.Add("Rate", "=1+"));
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Validation.Add(XlDVType.xlValidateCustom, Formula1: "=AND(1;2)"));
+        Assert.Null(Ws.Range["A1"].Formula);
+    }
+
+    [Fact]
+    public void Errors_help_to_find_the_mistake()
+    {
+        Assert.Contains("'Sheet1'", Assert.Throws<KeyNotFoundException>(() => Wb.Worksheets["Data"]).Message);
+        var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Assert.Contains(folder, Assert.Throws<DirectoryNotFoundException>(() => Wb.SaveAs(Path.Combine(folder, "a.xlsx"))).Message);
     }
 }

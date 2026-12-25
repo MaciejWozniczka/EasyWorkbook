@@ -62,6 +62,7 @@ public sealed partial class Range
             RequireSingleArea();
             ClearContents();
             var text = value.TrimStart('=');
+            FormulaText.Check(text);
             Worksheet.CellAt(Row, Column).SetContent(null, new CellFormula(text, FirstArea.ToString()));
             Worksheet.Workbook.MarkChanged();
         }
@@ -113,6 +114,8 @@ public sealed partial class Range
                 return flag ? "TRUE" : "FALSE";
             case XlCVError error:
                 return ErrorText.Format(error);
+            case double number when CultureFormatOf(style) is { } pattern && Worksheet.Workbook.ToDate(number) is { } date:
+                return date.ToString(pattern, CultureInfo.CurrentCulture);
             default:
                 var format = new NumberFormat(Worksheet.Workbook.StyleRegistry.NumberFormat(style));
                 return format.IsValid
@@ -120,6 +123,14 @@ public sealed partial class Range
                     : Convert.ToString(value, CultureInfo.CurrentCulture)!;
         }
     }
+
+    /// <summary>Two built-in formats follow the regional settings, although their codes look like any other.</summary>
+    private string? CultureFormatOf(uint style) => NumberFormats.BuiltInId(Worksheet.Workbook.StyleRegistry.NumberFormat(style)) switch
+    {
+        NumberFormats.ShortDateId => "d",
+        NumberFormats.DateTimeId => "g",
+        _ => null,
+    };
 
     private void RequireSingleArea()
     {
@@ -155,6 +166,7 @@ public sealed partial class Range
         }
 
         // Read before writing, because the source may overlap the target.
+        var lastChecked = string.Empty;
         var read = value is Array array ? ArrayReader(array) : (_, _) => value;
         foreach (var area in CellAreas)
         {
@@ -165,6 +177,12 @@ public sealed partial class Range
                     var item = read(row - area.Top, column - area.Left);
                     if (item is string { Length: > 1 } text && text[0] == '=')
                     {
+                        if (!ReferenceEquals(text, lastChecked))
+                        {
+                            FormulaText.Check(text[1..]);
+                            lastChecked = text;
+                        }
+
                         WriteCell(row, column, null, new CellFormula(TableReferences.ExpandThisRow(toA1(text[1..], row, column), () => TableAt(row, column))));
                     }
                     else

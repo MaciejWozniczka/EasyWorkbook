@@ -38,10 +38,18 @@ public abstract class VbaNamedCollection<T> : VbaCollection<T>
     /// <summary>Returns the item with the given name.</summary>
     /// <param name="name">Name of the item; case is ignored.</param>
     public T this[string name] =>
-        Find(name) ?? throw new KeyNotFoundException($"There is no {typeof(T).Name} named '{name}'.");
+        Find(name) ?? throw new KeyNotFoundException($"There is no {typeof(T).Name} named '{name}'. {ExistingNames()}");
 
     private protected abstract string NameOf(T item);
 
     internal T? Find(string name) =>
         Items.FirstOrDefault(item => string.Equals(NameOf(item), name, StringComparison.OrdinalIgnoreCase));
+
+    private string ExistingNames()
+    {
+        const int Limit = 10;
+        var names = Items.Select(item => $"'{NameOf(item)}'").ToList();
+        return names.Count == 0 ? "The collection is empty."
+            : $"Existing: {string.Join(", ", names.Take(Limit))}{(names.Count > Limit ? ", ..." : ".")}";
+    }
 }
