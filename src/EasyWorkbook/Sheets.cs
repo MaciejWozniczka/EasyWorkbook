@@ -141,6 +141,7 @@ public sealed class Sheets : VbaNamedCollection<Worksheet>
         Storage.WorkbookReferences.DeleteSheet(_workbook, sheet.Name);
         _items.Remove(sheet);
         ChangeTabs(sheet.Element.Remove);
+        _workbook.HasUnusedPivotCaches |= sheet.Part.PivotTableParts.Any();
         _workbook.Part.DeletePart(sheet.Part);
         _workbook.MarkChanged();
     }

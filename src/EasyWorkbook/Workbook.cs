@@ -70,6 +70,9 @@ public sealed partial class Workbook : IDisposable
     /// <summary>Cell styles.</summary>
     public Styles Styles { get; }
 
+    /// <summary>Sources of pivot tables.</summary>
+    public PivotCaches PivotCaches => new(this);
+
     /// <summary>The worksheet shown when the file is opened.</summary>
     public Worksheet ActiveSheet => Worksheets.Active;
 
@@ -88,6 +91,9 @@ public sealed partial class Workbook : IDisposable
     internal StyleRegistry StyleRegistry { get; }
 
     internal IReadOnlyList<object> SharedStrings { get; }
+
+    /// <summary>Set when a pivot table was deleted or a cache was created, so that caches are cleaned before saving.</summary>
+    internal bool HasUnusedPivotCaches { get; set; }
 
     internal bool IsCalculationPending { get; private set; }
 
@@ -235,6 +241,12 @@ public sealed partial class Workbook : IDisposable
     private void Write(Stream target)
     {
         ObjectDisposedException.ThrowIf(_isClosed, this);
+        if (HasUnusedPivotCaches)
+        {
+            PivotCaches.RemoveUnused();
+            HasUnusedPivotCaches = false;
+        }
+
         var strings = new SharedStringWriter();
         var hasFormulas = false;
         foreach (var sheet in Worksheets)

@@ -64,7 +64,7 @@ internal static class RowSorter
             : cell.PlainValue;
 
     /// <summary>Numbers, then text, logical values and errors; empty cells are last in both orders.</summary>
-    private static int CompareValues(object? left, object? right, bool descending, StringComparer comparer)
+    public static int CompareValues(object? left, object? right, bool descending, StringComparer comparer)
     {
         var (leftRank, rightRank) = (Rank(left), Rank(right));
         if (left is null || right is null)

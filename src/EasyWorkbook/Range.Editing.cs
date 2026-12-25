@@ -36,9 +36,13 @@ public sealed partial class Range
         }
     }
 
-    /// <summary>Removes contents, formats, conditional formats, data validation, comments and links.</summary>
+    /// <summary>
+    /// Removes contents, formats, conditional formats, data validation, comments, links and pivot tables that lie entirely in the
+    /// range.
+    /// </summary>
     public void Clear()
     {
+        CellAreas.ToList().ForEach(Worksheet.PivotTables.DeleteIn);
         ClearContents();
         ClearFormats();
         ClearComments();

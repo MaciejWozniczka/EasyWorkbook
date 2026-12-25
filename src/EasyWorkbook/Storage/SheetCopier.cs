@@ -13,6 +13,7 @@ internal static class SheetCopier
     {
         var isSameWorkbook = source.Workbook == target;
         var part = ClonePart(source, target);
+        ConnectPivotTables(source, part, target);
         var frame = (S.Worksheet)source.Frame.CloneNode(true);
         var data = CloneCells(source, target);
         if (!isSameWorkbook)
@@ -32,6 +33,11 @@ internal static class SheetCopier
 
         Func<string, string> toCopy = formula => FormulaText.Rewrite(
             formula, reference => WorkbookReferences.ReplaceSheet(reference, source.Name, name));
+        if (!isSameWorkbook)
+        {
+            RenamePivotSources(part, source, name);
+        }
+
         WorkbookReferences.RewriteFrameFormulas(frame, toCopy);
         WorkbookReferences.RewriteChartFormulas(part, toCopy);
         foreach (var item in source.Names)
@@ -71,6 +77,74 @@ internal static class SheetCopier
             }
 
             SaveLoadedParts(child, visited);
+        }
+    }
+
+    /// <summary>
+    /// Copies in the same workbook share the cache with the original. In another workbook, only a table with its source on the
+    /// copied sheet can work.
+    /// </summary>
+    private static void ConnectPivotTables(Worksheet source, WorksheetPart copy, Workbook target)
+    {
+        var caches = new Dictionary<PivotTableCacheDefinitionPart, PivotTableCacheDefinitionPart>();
+        foreach (var table in copy.PivotTableParts.ToList())
+        {
+            var original = (PivotTablePart)source.Part.GetPartById(copy.GetIdOfPart(table));
+            var cache = original.PivotTableCacheDefinitionPart!;
+            var clone = table.PivotTableCacheDefinitionPart!;
+            if (source.Workbook == target)
+            {
+                table.DeletePart(clone);
+                table.AddPart(cache);
+                continue;
+            }
+
+            if (!HasSourceOn(source, cache))
+            {
+                copy.DeletePart(table);
+                continue;
+            }
+
+            if (!caches.TryGetValue(cache, out var registered))
+            {
+                registered = target.Part.AddPart(clone);
+                target.PivotCaches.Register(registered);
+                caches.Add(cache, registered);
+            }
+            else if (registered != clone)
+            {
+                table.DeletePart(clone);
+                table.AddPart(registered);
+            }
+
+            var definition = table.PivotTableDefinition!;
+            definition.CacheId = target.PivotCaches.IdOf(registered);
+            foreach (var field in definition.Descendants<S.DataField>().Where(item => item.NumberFormatId is not null))
+            {
+                field.NumberFormatId = target.StyleRegistry.IdOf(source.Workbook.StyleRegistry.CodeOf(field.NumberFormatId!.Value));
+            }
+        }
+    }
+
+    private static bool HasSourceOn(Worksheet sheet, PivotTableCacheDefinitionPart cache) =>
+        cache.PivotCacheDefinition?.CacheSource?.WorksheetSource is { } source
+        && (source.Name?.Value is { } name
+            ? sheet.ListObjects.Find(name) is not null
+            : string.Equals(source.Sheet?.Value, sheet.Name, StringComparison.OrdinalIgnoreCase));
+
+    private static void RenamePivotSources(WorksheetPart part, Worksheet original, string name)
+    {
+        var tables = original.ListObjects.Zip(Tables.In([part]), (table, copy) => (table.Name, copy.DisplayName)).ToList();
+        foreach (var source in part.PivotTableParts.Select(table => table.PivotTableCacheDefinitionPart!.PivotCacheDefinition!.CacheSource!.WorksheetSource!).Distinct())
+        {
+            if (source.Name?.Value is { } table)
+            {
+                source.Name = tables.First(item => item.Name.Equals(table, StringComparison.OrdinalIgnoreCase)).DisplayName;
+            }
+            else
+            {
+                source.Sheet = name;
+            }
         }
     }
 

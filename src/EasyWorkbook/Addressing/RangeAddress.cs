@@ -73,6 +73,12 @@ internal static partial class RangeAddress
             : null;
     }
 
+    /// <summary>Resolves an address with a sheet name, such as "Data!A1:D20" or "Data!R1C1:R20C4" from the macro recorder.</summary>
+    public static Range FromText(Workbook workbook, string address) =>
+        FromFormula(workbook, address)
+        ?? FromFormula(workbook, FormulaText.FromR1C1(address, row: 1, column: 1))
+        ?? throw new ArgumentException($"'{address}' is not an address with the name of a sheet in this workbook.");
+
     /// <summary>A comma that is not inside a quoted sheet name or brackets.</summary>
     [GeneratedRegex(@",(?![^\[]*\])(?=(?:[^']*'[^']*')*[^']*$)")]
     private static partial Regex ListSeparator();

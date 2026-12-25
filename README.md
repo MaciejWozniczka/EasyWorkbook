@@ -72,4 +72,6 @@ are not supported.
 - `AutoFilter`, `Validation`, `Hyperlinks`, comments, `Shapes.AddPicture`
 - Charts: `ChartObjects.Add`, `Shapes.AddChart2`, `SetSourceData`, `SeriesCollection`, `Axes`, combination charts,
   secondary axes, data labels, trendlines; column, bar, line, area, pie, doughnut, radar, scatter and bubble
+- Pivot tables: `PivotCaches.Create`, `CreatePivotTable`, `PivotFields`, `Orientation`, `AddDataField`, `PivotItems`,
+  `CurrentPage`, `CalculatedFields`, `AutoSort`, `RowAxisLayout`, `TableStyle2`; Excel fills them when the file is opened
 - `ActiveWindow` (frozen panes, zoom), `PageSetup`, `Tab.Color`, `Protect` for sheets and workbooks
