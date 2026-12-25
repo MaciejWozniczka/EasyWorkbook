@@ -86,22 +86,6 @@ app.MapGet("/report", () =>
 });
 ```
 
-## Coming from EPPlus
-
-| EPPlus | EasyWorkbook |
-| --- | --- |
-| `new ExcelPackage(file)` | `app.Workbooks.Open(path)` |
-| `package.Workbook.Worksheets.Add("Data")` | `wb.Worksheets.Add().Name = "Data"` |
-| `ws.Cells["A1"]` | `ws.Range["A1"]` |
-| `ws.Dimension` | `ws.UsedRange` |
-| `cell.Style.Font.Bold` | `cell.Font.Bold` |
-| `cell.Style.Numberformat.Format` | `cell.NumberFormat` |
-| `cell.Style.Fill.BackgroundColor.SetColor(color)` | `cell.Interior.Color = color` |
-| `range.LoadFromCollection(items, true)` | `range.CopyFromCollection(items)` |
-| `range.LoadFromDataTable(table, true)` | `range.CopyFromRecordset(table, Headers: true)` |
-| `range.ToCollection<T>()`, `ToDataTable()` | the same |
-| `cell.GetValue<int>()` | the same |
-
 ## Good to know
 
 - **Formulas are calculated by Excel.** The library stores them and Excel calculates them when it opens the file.
