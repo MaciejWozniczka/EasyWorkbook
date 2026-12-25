@@ -6,7 +6,7 @@ using S = DocumentFormat.OpenXml.Spreadsheet;
 namespace EasyWorkbook;
 
 /// <summary>An open workbook. Changes stay in memory until it is saved.</summary>
-public sealed class Workbook : IDisposable
+public sealed partial class Workbook : IDisposable
 {
     /// <summary>Days between the 1900 and 1904 date systems.</summary>
     private const int Date1904Offset = 1462;
@@ -31,7 +31,8 @@ public sealed class Workbook : IDisposable
         FileFormat = Formats.Where(pair => pair.Value.Type == package.DocumentType).Select(pair => (XlFileFormat?)pair.Key).FirstOrDefault()
             ?? throw new InvalidDataException("Only regular workbooks and templates are supported.");
         Part = package.WorkbookPart ?? throw new InvalidDataException("The file does not contain a workbook.");
-        Styles = new StyleRegistry(Part);
+        StyleRegistry = new StyleRegistry(Part);
+        Styles = new Styles(StyleRegistry);
         SharedStrings = Storage.SharedStrings.Read(Part);
         FilePath = path;
         ReadOnly = readOnly;
@@ -66,6 +67,9 @@ public sealed class Workbook : IDisposable
     /// <summary>Defined names, including names that belong to a single worksheet.</summary>
     public Names Names { get; }
 
+    /// <summary>Cell styles.</summary>
+    public Styles Styles { get; }
+
     /// <summary>The worksheet shown when the file is opened.</summary>
     public Worksheet ActiveSheet => Worksheets.Active;
 
@@ -81,7 +85,7 @@ public sealed class Workbook : IDisposable
 
     internal S.Workbook Document => Part.Workbook!;
 
-    internal StyleRegistry Styles { get; }
+    internal StyleRegistry StyleRegistry { get; }
 
     internal IReadOnlyList<object> SharedStrings { get; }
 

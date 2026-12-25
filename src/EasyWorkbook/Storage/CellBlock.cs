@@ -9,6 +9,7 @@ internal sealed class CellBlock
 {
     private readonly Worksheet _source;
     private readonly CellArea _area;
+    private readonly RuleBlock _rules;
     private readonly List<(int Row, int Column, Cell Cell)> _cells;
     private readonly List<(int Row, RowData Data)> _rows = [];
     private readonly List<(int First, int Last, S.Column Column)> _columns = [];
@@ -17,6 +18,7 @@ internal sealed class CellBlock
     {
         _source = source;
         _area = area;
+        _rules = new RuleBlock(source, area);
         _cells = source.Data.CellsIn(area).Select(item => (item.Row - area.Top, item.Column - area.Left, item.Cell.Clone())).ToList();
         if (area.IsEntireRows)
         {
@@ -48,6 +50,7 @@ internal sealed class CellBlock
         if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
         {
             PasteLines(target, area);
+            _rules.Paste(target, area, transpose, withValidation: type == XlPasteType.xlPasteAll);
         }
 
         foreach (var (sourceRow, sourceColumn, source) in _cells)
@@ -56,7 +59,7 @@ internal sealed class CellBlock
             var cell = target.CellAt(row, column);
             if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
             {
-                cell.Style = target.Workbook.Styles.Import(_source.Workbook.Styles, source.Style);
+                cell.Style = target.Workbook.StyleRegistry.Import(_source.Workbook.StyleRegistry, source.Style);
             }
 
             switch (type)
@@ -127,7 +130,7 @@ internal sealed class CellBlock
         {
             var copy = target.Data.GetOrAddRow(area.Top + row);
             copy.CopyPropertiesFrom(data);
-            copy.Style = data.Style is { } style ? target.Workbook.Styles.Import(_source.Workbook.Styles, style) : null;
+            copy.Style = data.Style is { } style ? target.Workbook.StyleRegistry.Import(_source.Workbook.StyleRegistry, style) : null;
         }
 
         foreach (var (first, last, column) in _columns)
@@ -137,7 +140,7 @@ internal sealed class CellBlock
                 item.Width = column.Width?.Value;
                 item.CustomWidth = column.CustomWidth?.Value;
                 item.Hidden = column.Hidden?.Value;
-                item.Style = column.Style is { } style ? target.Workbook.Styles.Import(_source.Workbook.Styles, style.Value) : null;
+                item.Style = column.Style is { } style ? target.Workbook.StyleRegistry.Import(_source.Workbook.StyleRegistry, style.Value) : null;
             });
         }
     }

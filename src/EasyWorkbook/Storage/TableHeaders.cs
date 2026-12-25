@@ -1,5 +1,5 @@
 using System.Globalization;
-using EasyWorkbook.Addressing;
+using EasyWorkbook.Formulas;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EasyWorkbook.Storage;
@@ -7,24 +7,31 @@ namespace EasyWorkbook.Storage;
 /// <summary>Excel reports a damaged file when header cells of a table differ from its column names.</summary>
 internal static class TableHeaders
 {
+    public static string NameOf(S.TableColumn column) => SharedStrings.Unescape(column.Name!.Value!);
+
     /// <summary>Takes column names from the header cells and fills in empty or repeated ones.</summary>
     public static void Synchronize(Worksheet sheet)
     {
-        foreach (var table in sheet.Part.TableDefinitionParts.Select(part => part.Table!))
+        foreach (var table in Tables.In([sheet.Part]))
         {
+            var area = Tables.AreaOf(table);
+            if (table.InsertRow?.Value == true && sheet.Data.HasContent(area with { Top = area.Bottom }))
+            {
+                table.InsertRow = null;
+            }
+
             if (table.HeaderRowCount?.Value == 0)
             {
                 continue;
             }
 
-            var area = A1.Parse(table.Reference!.Value!);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var column = area.Left;
             foreach (var item in table.TableColumns!.Elements<S.TableColumn>())
             {
                 var cell = sheet.CellAt(area.Top, column++);
                 var header = cell.PlainValue is { } value ? Convert.ToString(value, CultureInfo.InvariantCulture)! : string.Empty;
-                var name = header.Length > 0 ? header : SharedStrings.Unescape(item.Name!.Value!);
+                var name = header.Length > 0 ? header : NameOf(item);
                 var unique = name;
                 for (var number = 2; !names.Add(unique); number++)
                 {
@@ -36,8 +43,22 @@ internal static class TableHeaders
                     cell.SetContent(unique, null);
                 }
 
-                item.Name = SharedStrings.Escape(unique).Replace("\n", "_x000a_");
+                Rename(sheet, table, item, unique);
             }
         }
+    }
+
+    /// <summary>Changes the name of a column, also in formulas.</summary>
+    public static void Rename(Worksheet sheet, S.Table table, S.TableColumn column, string name)
+    {
+        var oldName = NameOf(column);
+        if (oldName == name)
+        {
+            return;
+        }
+
+        column.Name = SharedStrings.Escape(name).Replace("\n", "_x000a_");
+        WorkbookReferences.RewriteFormulas(
+            sheet.Workbook, (formula, _) => TableReferences.RenameColumn(formula, table.DisplayName!.Value!, oldName, name));
     }
 }

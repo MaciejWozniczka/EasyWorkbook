@@ -15,6 +15,7 @@ internal sealed class StyleRegistry
     private readonly InternTable<S.Font> _fonts;
     private readonly InternTable<S.Fill> _fills;
     private readonly InternTable<S.Border> _borders;
+    private readonly InternTable<S.DifferentialFormat> _differentials;
     private readonly Dictionary<uint, string> _customCodes = [];
     private readonly Dictionary<uint, bool> _dateStyles = [];
 
@@ -22,10 +23,13 @@ internal sealed class StyleRegistry
     {
         var part = workbookPart.WorkbookStylesPart ?? workbookPart.AddNewPart<WorkbookStylesPart>();
         _stylesheet = part.Stylesheet ??= CreateDefault();
+        Theme = new ThemeColors(workbookPart);
         _fonts = new InternTable<S.Font>(_stylesheet.Fonts ??= new S.Fonts(new S.Font()));
         _fills = new InternTable<S.Fill>(_stylesheet.Fills ??= new S.Fills(new S.Fill()));
         _borders = new InternTable<S.Border>(_stylesheet.Borders ??= new S.Borders(new S.Border()));
         _formats = new InternTable<S.CellFormat>(_stylesheet.CellFormats ??= new S.CellFormats(new S.CellFormat()));
+
+        _differentials = new InternTable<S.DifferentialFormat>(_stylesheet.DifferentialFormats ??= new S.DifferentialFormats { Count = 0 });
 
         foreach (var format in _stylesheet.NumberingFormats?.Elements<S.NumberingFormat>() ?? [])
         {
@@ -35,6 +39,64 @@ internal sealed class StyleRegistry
             }
         }
     }
+
+    public ThemeColors Theme { get; }
+
+    public S.Stylesheet Stylesheet => _stylesheet;
+
+    public S.CellFormat this[uint style] => _formats[style];
+
+    public S.Font FontOf(uint style) => _fonts[_formats[style].FontId?.Value ?? 0];
+
+    public S.Fill FillOf(uint style) => _fills[_formats[style].FillId?.Value ?? 0];
+
+    public S.Border BorderOf(uint style) => _borders[_formats[style].BorderId?.Value ?? 0];
+
+    public uint WithFont(uint style, Action<S.Font> change) => With(style, format => ChangeFont(format, change));
+
+    public uint WithFill(uint style, Action<S.Fill> change) => With(style, format => ChangeFill(format, change));
+
+    public uint WithBorder(uint style, Action<S.Border> change) => With(style, format => ChangeBorder(format, change));
+
+    public uint WithAlignment(uint style, Action<S.Alignment> change) => With(style, format =>
+    {
+        change(format.Alignment ??= new S.Alignment());
+        format.ApplyAlignment = true;
+    });
+
+    public uint WithProtection(uint style, Action<S.Protection> change) => With(style, format =>
+    {
+        change(format.Protection ??= new S.Protection());
+        format.ApplyProtection = true;
+    });
+
+    /// <summary>Changes the font of a format that is not in the table yet, or of a named style.</summary>
+    public void ChangeFont(S.CellFormat format, Action<S.Font> change)
+    {
+        format.FontId = _fonts.With(format.FontId?.Value ?? 0, change);
+        format.ApplyFont = true;
+    }
+
+    public void ChangeFill(S.CellFormat format, Action<S.Fill> change)
+    {
+        format.FillId = _fills.With(format.FillId?.Value ?? 0, change);
+        format.ApplyFill = true;
+    }
+
+    public void ChangeBorder(S.CellFormat format, Action<S.Border> change)
+    {
+        format.BorderId = _borders.With(format.BorderId?.Value ?? 0, change);
+        format.ApplyBorder = true;
+    }
+
+    public S.Font Font(uint id) => _fonts[id];
+
+    public S.Fill Fill(uint id) => _fills[id];
+
+    public S.Border Border(uint id) => _borders[id];
+
+    /// <summary>Finds or adds a complete format.</summary>
+    public uint Intern(S.CellFormat format) => _formats.Intern(format);
 
     public string NumberFormat(uint style) => CodeOf(_formats[style].NumberFormatId?.Value ?? 0);
 
@@ -83,29 +145,29 @@ internal sealed class StyleRegistry
     public uint ImportDifferential(StyleRegistry source, uint index)
     {
         var format = source._stylesheet.DifferentialFormats?.Elements<S.DifferentialFormat>().ElementAtOrDefault((int)index);
-        return AddDifferential(format is null ? new S.DifferentialFormat() : (S.DifferentialFormat)format.CloneNode(true));
+        return _differentials.Intern(format ?? new S.DifferentialFormat());
     }
 
-    public uint AddDifferential(S.DifferentialFormat format)
-    {
-        var formats = _stylesheet.DifferentialFormats ??= new S.DifferentialFormats();
-        formats.Append(format);
-        formats.Count = (uint)formats.ChildElements.Count;
-        return formats.Count.Value - 1;
-    }
+    /// <summary>A partial format; an empty one when the index is null or unknown.</summary>
+    public S.DifferentialFormat Differential(uint? index) =>
+        index is { } value && value < _differentials.Count ? _differentials[value] : new S.DifferentialFormat();
 
-    private uint With(uint style, Action<S.CellFormat> change)
+    /// <summary>Finds or adds the partial format that results from changing an existing one.</summary>
+    public uint WithDifferential(uint? index, Action<S.DifferentialFormat> change)
     {
-        var format = (S.CellFormat)_formats[style].CloneNode(true);
+        var format = (S.DifferentialFormat)Differential(index).CloneNode(true);
         change(format);
-        return _formats.Intern(format);
+        return _differentials.Intern(format);
     }
 
-    private string CodeOf(uint id) =>
+    private uint With(uint style, Action<S.CellFormat> change) => _formats.With(style, change);
+
+    public string CodeOf(uint id) =>
         _customCodes.TryGetValue(id, out var code) ? code : NumberFormats.BuiltInCode(id) ?? NumberFormats.General;
 
-    private uint IdOf(string code)
+    public uint IdOf(string code)
     {
+        code = NumberFormats.QuoteText(code);
         if (NumberFormats.BuiltInId(code) is { } builtIn)
         {
             return builtIn;
@@ -161,7 +223,17 @@ internal sealed class StyleRegistry
             }
         }
 
+        public int Count => _items.Count;
+
         public T this[uint index] => index < _items.Count ? _items[(int)index] : _items[0];
+
+        /// <summary>Finds or adds the item that results from changing an existing one.</summary>
+        public uint With(uint index, Action<T> change)
+        {
+            var item = (T)this[index].CloneNode(true);
+            change(item);
+            return Intern(item);
+        }
 
         public uint Intern(T item)
         {

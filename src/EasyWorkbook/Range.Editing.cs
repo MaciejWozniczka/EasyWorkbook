@@ -6,16 +6,51 @@ namespace EasyWorkbook;
 
 public sealed partial class Range
 {
-    /// <summary>Removes contents and formats.</summary>
+    /// <summary>Rules for data entered by users.</summary>
+    public Validation Validation => new(this);
+
+    /// <summary>Links in the cells.</summary>
+    public Hyperlinks Hyperlinks => new(this);
+
+    /// <summary>Comment of the first cell, or null.</summary>
+    public Comment? Comment => Worksheet.Comments.Find(Row, Column);
+
+    /// <summary>Adds a comment to the first cell. The cell must not have one.</summary>
+    /// <param name="Text">Text of the comment.</param>
+    public Comment AddComment(string Text = "")
+    {
+        if (Comment is not null)
+        {
+            throw new InvalidOperationException($"{Address} already has a comment. Change its Text or delete it first.");
+        }
+
+        return Worksheet.Comments.Add(Row, Column, Text);
+    }
+
+    /// <summary>Removes comments from the cells.</summary>
+    public void ClearComments()
+    {
+        foreach (var comment in Worksheet.Comments.Where(item => CellAreas.Any(area => area.Contains(item.Position.Row, item.Position.Column))).ToList())
+        {
+            comment.Delete();
+        }
+    }
+
+    /// <summary>Removes contents, formats, conditional formats, data validation, comments and links.</summary>
     public void Clear()
     {
         ClearContents();
         ClearFormats();
+        ClearComments();
+        Validation.Delete();
+        Hyperlinks.Delete();
     }
 
-    /// <summary>Removes formats and keeps contents.</summary>
+    /// <summary>Removes formats, also conditional ones, splits merged cells and keeps contents.</summary>
     public void ClearFormats()
     {
+        UnMerge();
+        FormatConditions.Delete();
         foreach (var area in CellAreas)
         {
             if (area.IsEntireRows)
@@ -72,7 +107,7 @@ public sealed partial class Range
         PasteFrom(source, this, Paste, Transpose);
     }
 
-    /// <summary>Moves the range within its workbook. References to the moved cells follow them.</summary>
+    /// <summary>Moves the range within its workbook. References to the moved cells follow them; comments and links do not.</summary>
     /// <param name="Destination">Top left cell of the target.</param>
     public void Cut(Range Destination)
     {

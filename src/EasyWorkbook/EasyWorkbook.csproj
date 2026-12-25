@@ -8,7 +8,7 @@
 
   <PropertyGroup>
     <PackageId>EasyWorkbook</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Maciej Woźniczka</Authors>
     <Description>Read and write Excel .xlsx and .xlsm files from .NET with an object model that mirrors VBA. No Excel installation required.</Description>
     <PackageTags>excel;xlsx;xlsm;vba;spreadsheet;workbook;openxml</PackageTags>

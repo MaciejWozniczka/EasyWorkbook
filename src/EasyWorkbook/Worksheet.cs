@@ -9,7 +9,7 @@ using S = DocumentFormat.OpenXml.Spreadsheet;
 namespace EasyWorkbook;
 
 /// <summary>A worksheet.</summary>
-public sealed class Worksheet
+public sealed partial class Worksheet
 {
     private S.Worksheet? _frame;
     private SheetData? _data;
@@ -113,6 +113,24 @@ public sealed class Worksheet
 
     /// <summary>The smallest range that holds all used cells. For an empty sheet, cell A1.</summary>
     public Range UsedRange => new(this, [Data.Bounds() ?? CellArea.Cell(1, 1)]);
+
+    /// <summary>Print settings.</summary>
+    public PageSetup PageSetup => new(this);
+
+    /// <summary>The tab of the sheet.</summary>
+    public Tab Tab => new(this);
+
+    /// <summary>Links on the sheet.</summary>
+    public Hyperlinks Hyperlinks => Cells.Hyperlinks;
+
+    /// <summary>Comments, called notes in newer versions of Excel.</summary>
+    public Comments Comments => new(this);
+
+    /// <summary>Pictures, charts and other drawings.</summary>
+    public Shapes Shapes => new(this);
+
+    /// <summary>Tables.</summary>
+    public ListObjects ListObjects => new(this);
 
     /// <summary>Defined names that belong to this sheet.</summary>
     public Names Names { get; }

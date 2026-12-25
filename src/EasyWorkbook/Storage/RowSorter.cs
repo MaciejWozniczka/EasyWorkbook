@@ -91,7 +91,7 @@ internal static class RowSorter
         _ => 3,
     };
 
-    private static bool LooksLikeHeader(Worksheet sheet, CellArea area)
+    public static bool LooksLikeHeader(Worksheet sheet, CellArea area)
     {
         var columns = Enumerable.Range(area.Left, area.ColumnCount)
             .Select(column => (Top: sheet.Data.Find(area.Top, column)?.PlainValue, Next: sheet.Data.Find(area.Top + 1, column)?.PlainValue))

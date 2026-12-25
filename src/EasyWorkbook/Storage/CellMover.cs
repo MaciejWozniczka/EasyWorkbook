@@ -11,8 +11,11 @@ internal static class CellMover
         var (rows, columns) = (top - area.Top, left - area.Left);
         var targetArea = area.Offset(rows, columns);
         var moved = source.Data.CellsIn(area).ToList();
+        var rules = new RuleBlock(source, area);
         source.Data.Remove(area);
         target.Data.Remove(targetArea);
+        rules.Clear();
+        rules.Paste(target, targetArea, transpose: false, withValidation: true);
 
         foreach (var (row, column, cell) in moved)
         {

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using EasyWorkbook.Addressing;
@@ -18,7 +17,7 @@ internal static class SheetCopier
         var data = CloneCells(source, target);
         if (!isSameWorkbook)
         {
-            ImportFrameStyles(frame, source.Workbook.Styles, target.Styles);
+            ImportFrameStyles(frame, source.Workbook.StyleRegistry, target.StyleRegistry);
         }
 
         if (frame.SheetProperties is { } properties)
@@ -31,13 +30,13 @@ internal static class SheetCopier
         var copy = target.Worksheets.Append(name, part, frame, data);
         target.Worksheets.Place(copy, before, after);
 
-        ReferenceMap toCopy = (reference, _) => WorkbookReferences.ReplaceSheet(reference, source.Name, name);
-        WorkbookReferences.RewriteFrameFormulas(frame, toCopy, name);
-        WorkbookReferences.RewriteChartFormulas(part, toCopy, name);
+        Func<string, string> toCopy = formula => FormulaText.Rewrite(
+            formula, reference => WorkbookReferences.ReplaceSheet(reference, source.Name, name));
+        WorkbookReferences.RewriteFrameFormulas(frame, toCopy);
+        WorkbookReferences.RewriteChartFormulas(part, toCopy);
         foreach (var item in source.Names)
         {
-            var text = FormulaText.Rewrite(item.Element.Text, reference => toCopy(reference, null));
-            copy.Names.AddCopy(item.Element, text);
+            copy.Names.AddCopy(item.Element, toCopy(item.Element.Text));
         }
 
         target.MarkChanged();
@@ -82,7 +81,7 @@ internal static class SheetCopier
         {
             var copy = data.GetOrAddRow(number);
             copy.CopyPropertiesFrom(row);
-            copy.Style = row.Style is { } style ? target.Styles.Import(source.Workbook.Styles, style) : null;
+            copy.Style = row.Style is { } style ? target.StyleRegistry.Import(source.Workbook.StyleRegistry, style) : null;
         }
 
         var styles = new Dictionary<uint, uint>();
@@ -91,7 +90,7 @@ internal static class SheetCopier
             var copy = cell.Clone();
             if (!styles.TryGetValue(cell.Style, out var style))
             {
-                style = target.Styles.Import(source.Workbook.Styles, cell.Style);
+                style = target.StyleRegistry.Import(source.Workbook.StyleRegistry, cell.Style);
                 styles.Add(cell.Style, style);
             }
 
@@ -115,49 +114,21 @@ internal static class SheetCopier
         }
     }
 
+    /// <summary>Table names are unique in a workbook. Formulas of the copy use the copied table, not the original.</summary>
     private static void RenameTables(WorksheetPart part, Workbook target, SheetData data)
     {
-        var tables = target.Part.WorksheetParts.Where(item => item != part)
-            .SelectMany(item => item.TableDefinitionParts)
-            .Select(item => item.Table!)
-            .ToList();
-        var nextId = tables.Select(table => table.Id!.Value).DefaultIfEmpty().Max() + 1;
-        var names = tables.Select(table => table.DisplayName!.Value!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var table in part.TableDefinitionParts.Select(item => item.Table!))
+        var taken = Tables.In(target.Part.WorksheetParts.Where(item => item != part)).ToList();
+        foreach (var table in Tables.In([part]))
         {
-            var name = table.DisplayName!.Value!;
-            for (var number = 1; !names.Add(name); number++)
+            var (id, oldName) = (Tables.NextId(taken), table.DisplayName!.Value!);
+            var name = Tables.UniqueName(taken, oldName);
+            if (name != oldName)
             {
-                name = table.DisplayName.Value + "_" + number;
+                WorkbookReferences.RewriteCellFormulas(data, part, formula => TableReferences.RenameTable(formula, oldName, name));
             }
 
-            RetargetFormulas(part, data, table.DisplayName.Value!, name);
-            table.Id = nextId++;
-            table.Name = name;
-            table.DisplayName = name;
-        }
-    }
-
-    /// <summary>Formulas of the copy use the copied table, not the original.</summary>
-    private static void RetargetFormulas(WorksheetPart part, SheetData data, string oldName, string newName)
-    {
-        if (oldName == newName)
-        {
-            return;
-        }
-
-        var pattern = new Regex($@"(?<![\p{{L}}\p{{N}}_.]){Regex.Escape(oldName)}(?=\[)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        foreach (var (_, _, cell) in data.CellsIn(CellArea.Sheet))
-        {
-            if (cell.Formula is { RawXml: null } formula)
-            {
-                cell.Formula = formula with { Text = pattern.Replace(formula.Text, newName) };
-            }
-        }
-
-        foreach (var formula in part.TableDefinitionParts.SelectMany(item => item.Table!.Descendants<S.CalculatedColumnFormula>()))
-        {
-            formula.Text = pattern.Replace(formula.Text, newName);
+            (table.Id, table.Name, table.DisplayName) = (id, name, name);
+            taken.Add(table);
         }
     }
 }
