@@ -5,9 +5,8 @@ using EasyWorkbook.Storage;
 namespace EasyWorkbook.Encryption;
 
 /// <summary>Encryption of Excel 2007. It is weaker than the later one, so it is only read.</summary>
-internal sealed class StandardEncryption
+internal sealed class StandardEncryption : IPackageEncryption
 {
-    private const uint SpinCount = 50_000;
     private const int SaltSize = 16;
 
     private readonly int _keySize;
@@ -22,6 +21,9 @@ internal sealed class StandardEncryption
         _verifier = verifier.Slice(20, 16).ToArray();
         _verifierHash = verifier.Slice(40, 32).ToArray();
     }
+
+    /// <inheritdoc />
+    public uint SpinCount => 50_000;
 
     public static StandardEncryption Read(ReadOnlySpan<byte> description)
     {
@@ -41,7 +43,7 @@ internal sealed class StandardEncryption
             : throw new InvalidDataException("The file is encrypted in a way that is not supported.");
     }
 
-    /// <summary>Returns the package, or null when the password is wrong.</summary>
+    /// <inheritdoc />
     public byte[]? Decrypt(byte[] package, string password)
     {
         using var aes = Aes.Create();

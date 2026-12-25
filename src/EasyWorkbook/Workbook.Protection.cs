@@ -1,3 +1,4 @@
+using EasyWorkbook.Encryption;
 using EasyWorkbook.Storage;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
@@ -11,7 +12,7 @@ public sealed partial class Workbook
     private string? _password;
 
     /// <summary>True when the file is encrypted and needs a password to be opened.</summary>
-    public bool HasPassword => _password is not null;
+    public bool HasPassword => _password is not (null or EncryptedFile.DefaultPassword);
 
     /// <summary>
     /// Password needed to open the file, which is encrypted when it is saved. An empty text removes the password.
@@ -23,7 +24,8 @@ public sealed partial class Workbook
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            ChangePassword(value);
+            _password = ToPassword(value);
+            Saved = false;
         }
     }
 
@@ -75,19 +77,8 @@ public sealed partial class Workbook
         Saved = false;
     }
 
-    private void ChangePassword(string? password)
-    {
-        if (password is null)
-        {
-            return;
-        }
-
-        if (password.Length > MaxPasswordLength)
-        {
-            throw new ArgumentException($"A password can have at most {MaxPasswordLength} characters.");
-        }
-
-        _password = password.Length == 0 ? null : password;
-        Saved = false;
-    }
+    /// <summary>Checks a new password. An empty text means none.</summary>
+    private static string? ToPassword(string text) => text.Length <= MaxPasswordLength
+        ? text.Length == 0 ? null : text
+        : throw new ArgumentException($"A password can have at most {MaxPasswordLength} characters.");
 }

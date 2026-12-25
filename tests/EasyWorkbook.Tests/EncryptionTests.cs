@@ -1,3 +1,4 @@
+using System.Text;
 using OpenMcdf;
 
 namespace EasyWorkbook.Tests;
@@ -36,6 +37,14 @@ public class EncryptionTests : SheetTest
             opened.Worksheets[1].Range["A1"].Value = 1;
             opened.Save();
             Assert.Throws<UnauthorizedAccessException>(() => App.Workbooks.Open(path));
+
+            using var copy = new MemoryStream();
+            opened.SaveAs(copy, Password: string.Empty);
+            Assert.Throws<DirectoryNotFoundException>(() => opened.SaveAs(Path.Combine(path, "none", "a.xlsx"), Password: string.Empty));
+            opened.Save();
+            Assert.Throws<UnauthorizedAccessException>(() => App.Workbooks.Open(path));
+            copy.Position = 0;
+            Assert.False(App.Workbooks.Open(copy).HasPassword);
 
             opened.Password = "new";
             Assert.False(opened.Saved);
@@ -85,6 +94,18 @@ public class EncryptionTests : SheetTest
         Change(file, "EncryptionInfo", data => data[0] = 9);
         Assert.Throws<InvalidDataException>(() => App.Workbooks.Open(file, Secret));
 
+        file = Save(Secret);
+        Change(file, "EncryptionInfo", data =>
+        {
+            var text = Encoding.UTF8.GetString(data);
+            Encoding.UTF8.GetBytes(text.Replace("dataIntegrity", "dataintegrity", StringComparison.Ordinal)).CopyTo(data, 0);
+        });
+        Assert.Throws<InvalidDataException>(() => App.Workbooks.Open(file, Secret));
+
+        file = Save(Secret);
+        file.GetBuffer()[29] ^= 1;
+        Assert.Throws<InvalidDataException>(() => App.Workbooks.Open(file, Secret));
+
         var cut = new MemoryStream(Save(Secret).ToArray()[..700]);
         Assert.Throws<InvalidDataException>(() => App.Workbooks.Open(cut, Secret));
     }
@@ -94,7 +115,9 @@ public class EncryptionTests : SheetTest
     {
         Assert.Throws<ArgumentException>(() => Wb.Password = new string('x', 256));
         Assert.Empty(Wb.Password);
-        Assert.True(App.Workbooks.Open(Save("VelvetSweatshop")).HasPassword);
+        Assert.False(App.Workbooks.Open(Save("VelvetSweatshop")).HasPassword);
+        Assert.False(App.Workbooks.Open(Save("VelvetSweatshop"), "not needed").HasPassword);
+        Assert.Contains("argument", Assert.Throws<UnauthorizedAccessException>(() => App.Workbooks.Open(Save(Secret), "")).Message, StringComparison.Ordinal);
     }
 
     [Theory]

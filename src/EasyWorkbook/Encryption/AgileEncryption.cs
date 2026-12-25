@@ -12,7 +12,7 @@ namespace EasyWorkbook.Encryption;
 /// Encryption of Excel 2010 and newer. A random key encrypts the package in segments; the password only encrypts that
 /// key. A keyed hash of the package reveals changes made without the password.
 /// </summary>
-internal sealed class AgileEncryption
+internal sealed class AgileEncryption : IPackageEncryption
 {
     private const int SegmentSize = 4096;
     private const string PasswordUri = "http://schemas.microsoft.com/office/2006/keyEncryptor/password";
@@ -29,11 +29,10 @@ internal sealed class AgileEncryption
 
     private readonly CipherSettings _data;
     private readonly CipherSettings _key;
-    private readonly uint _spinCount;
     private readonly byte[] _verifierInput;
     private readonly byte[] _verifierHash;
     private readonly byte[] _keyValue;
-    private readonly (byte[] Key, byte[] Hash)? _integrity;
+    private readonly (byte[] Key, byte[] Hash) _integrity;
 
     private AgileEncryption(XElement root)
     {
@@ -41,8 +40,8 @@ internal sealed class AgileEncryption
         var key = root.Descendants(Key + "encryptedKey").FirstOrDefault()
             ?? throw new InvalidDataException("The file is encrypted with a certificate, which is not supported.");
         _key = CipherSettings.Read(key);
-        _spinCount = uint.Parse(Attribute(key, "spinCount"), CultureInfo.InvariantCulture);
-        if (_spinCount > PasswordHash.MaxSpinCount)
+        SpinCount = uint.Parse(Attribute(key, "spinCount"), CultureInfo.InvariantCulture);
+        if (SpinCount > PasswordHash.MaxSpinCount)
         {
             throw new InvalidDataException("The encrypted file is damaged.");
         }
@@ -50,10 +49,12 @@ internal sealed class AgileEncryption
         _verifierInput = Bytes(key, "encryptedVerifierHashInput");
         _verifierHash = Bytes(key, "encryptedVerifierHashValue");
         _keyValue = Bytes(key, "encryptedKeyValue");
-        _integrity = root.Element(Main + "dataIntegrity") is { } integrity
-            ? (Bytes(integrity, "encryptedHmacKey"), Bytes(integrity, "encryptedHmacValue"))
-            : null;
+        var integrity = Child(root, Main + "dataIntegrity");
+        _integrity = (Bytes(integrity, "encryptedHmacKey"), Bytes(integrity, "encryptedHmacValue"));
     }
+
+    /// <inheritdoc />
+    public uint SpinCount { get; }
 
     public static AgileEncryption Read(byte[] description)
     {
@@ -106,10 +107,10 @@ internal sealed class AgileEncryption
         return (Encoding.UTF8.GetBytes(xml), encrypted);
     }
 
-    /// <summary>Returns the package, or null when the password is wrong.</summary>
+    /// <inheritdoc />
     public byte[]? Decrypt(byte[] package, string password)
     {
-        var hash = PasswordHash.Compute(password, _key.Salt, _spinCount, _key.Hash, counterFirst: true);
+        var hash = PasswordHash.Compute(password, _key.Salt, SpinCount, _key.Hash, counterFirst: true);
         var verifier = WithPassword(hash, _key, VerifierInputBlock, _verifierInput, encrypts: false);
         var expected = WithPassword(hash, _key, VerifierHashBlock, _verifierHash, encrypts: false);
         var actual = _key.HashOf(verifier.AsSpan(0, Math.Min(verifier.Length, _key.Salt.Length)));
@@ -185,13 +186,8 @@ internal sealed class AgileEncryption
 
     private void CheckIntegrity(byte[] secret, byte[] package)
     {
-        if (_integrity is not { } integrity)
-        {
-            return;
-        }
-
-        var key = Transform(secret, _data, IntegrityKeyBlock, integrity.Key, encrypts: false);
-        var expected = Transform(secret, _data, IntegrityHashBlock, integrity.Hash, encrypts: false);
+        var key = Transform(secret, _data, IntegrityKeyBlock, _integrity.Key, encrypts: false);
+        var expected = Transform(secret, _data, IntegrityHashBlock, _integrity.Hash, encrypts: false);
         var actual = KeyedHash(_data.Hash, key[..Math.Min(key.Length, _data.HashSize)], package);
         if (expected.Length < actual.Length || !CryptographicOperations.FixedTimeEquals(actual, expected.AsSpan(0, actual.Length)))
         {

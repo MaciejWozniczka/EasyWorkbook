@@ -17,7 +17,7 @@ internal static class EncryptedFile
     private const string PackageName = "EncryptedPackage";
 
     /// <summary>Excel encrypts some protected files with this password and opens them without asking.</summary>
-    private const string DefaultPassword = "VelvetSweatshop";
+    public const string DefaultPassword = "VelvetSweatshop";
 
     private static readonly byte[] ContainerSignature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -37,25 +37,30 @@ internal static class EncryptedFile
     public static string Decrypt(ref MemoryStream file, string? password)
     {
         var (info, package) = Read(file, root => (root.ReadStream(InfoName), root.ReadStream(PackageName)));
-        var used = password ?? DefaultPassword;
         try
         {
-            var data = VersionOf(info) switch
+            IPackageEncryption encryption = VersionOf(info) switch
             {
-                (4, 4) => AgileEncryption.Read(info[8..]).Decrypt(package, used),
-                (2 or 3 or 4, 2) => StandardEncryption.Read(info[8..]).Decrypt(package, used),
+                (4, 4) => AgileEncryption.Read(info[8..]),
+                (2 or 3 or 4, 2) => StandardEncryption.Read(info[8..]),
                 _ => throw new InvalidDataException("The file is encrypted in a way that is not supported."),
             };
-            if (data is null)
+
+            // A file must not cost more time than usual before anyone gives its password.
+            var candidates = new[] { password, encryption.SpinCount <= PasswordHash.SpinCount ? DefaultPassword : null };
+            foreach (var candidate in candidates.OfType<string>().Where(text => text.Length > 0))
             {
-                throw new UnauthorizedAccessException(password is null
-                    ? "The file is encrypted. Give its password in the argument Password."
-                    : "The password for the file is wrong.");
+                if (encryption.Decrypt(package, candidate) is { } data)
+                {
+                    file = new MemoryStream();
+                    file.Write(data);
+                    return candidate;
+                }
             }
 
-            file = new MemoryStream();
-            file.Write(data);
-            return used;
+            throw new UnauthorizedAccessException(string.IsNullOrEmpty(password)
+                ? "The file is encrypted. Give its password in the argument Password."
+                : "The password for the file is wrong.");
         }
         catch (Exception exception) when (exception is XmlException or FormatException or CryptographicException or ArgumentException or OverflowException)
         {
@@ -100,7 +105,7 @@ internal static class EncryptedFile
             return read(root);
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or InvalidOperationException or NotSupportedException
-            or OverflowException or IndexOutOfRangeException)
+            or FormatException or OverflowException or IndexOutOfRangeException)
         {
             throw Damaged(exception);
         }

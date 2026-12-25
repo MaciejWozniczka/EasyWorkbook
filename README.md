@@ -135,9 +135,8 @@ Files are encrypted with AES-256, as in current versions of Excel. A missing or 
 
 ## Supported files
 
-`.xlsx`, `.xlsm`, `.xltx` and `.xltm`, on .NET 8 and later. Files with a password can be opened and
-saved. `.xls`, `.xlsb` and "Strict Open XML"
-are not supported.
+`.xlsx`, `.xlsm`, `.xltx` and `.xltm`, on .NET 8 and later. Files with a password can be opened
+and saved. `.xls`, `.xlsb` and "Strict Open XML" are not supported.
 
 ## Features
 

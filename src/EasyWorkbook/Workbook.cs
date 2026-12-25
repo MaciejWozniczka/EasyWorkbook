@@ -144,7 +144,7 @@ public sealed partial class Workbook : IDisposable
             throw new InvalidOperationException("The workbook has no file yet. Use SaveAs.");
         }
 
-        WriteFile(FilePath);
+        WriteFile(FilePath, _password);
         Saved = true;
     }
 
@@ -157,28 +157,30 @@ public sealed partial class Workbook : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
         var (path, format) = ResolveTarget(Filename, FileFormat);
-        ChangePassword(Password);
+        var password = Password is null ? _password : ToPassword(Password);
         ChangeFormat(format);
-        WriteFile(path);
+        WriteFile(path, password);
         FilePath = path;
+        _password = password;
         Saved = true;
     }
 
     /// <summary>Writes the workbook to a stream.</summary>
     /// <param name="stream">Writable stream. It is left open.</param>
     /// <param name="FileFormat">Format; when omitted, the current one stays.</param>
-    /// <param name="Password">Encrypts the file. When omitted, the current password stays; an empty text removes it.</param>
+    /// <param name="Password">Encrypts the stream; an empty text leaves it without encryption. When omitted, the password of
+    /// the workbook is used. The workbook itself keeps its password.</param>
     /// <remarks>Saving as .xlsx or .xltx removes macros.</remarks>
     public void SaveAs(Stream stream, XlFileFormat? FileFormat = null, string? Password = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        ChangePassword(Password);
+        var password = Password is null ? _password : ToPassword(Password);
         if (FileFormat is { } format)
         {
             ChangeFormat(format);
         }
 
-        Write(stream);
+        Write(stream, password);
         Saved = true;
     }
 
@@ -187,7 +189,7 @@ public sealed partial class Workbook : IDisposable
     public void SaveCopyAs(string Filename)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
-        WriteFile(System.IO.Path.GetFullPath(Filename));
+        WriteFile(System.IO.Path.GetFullPath(Filename), _password);
     }
 
     /// <summary>Closes the workbook.</summary>
@@ -279,7 +281,7 @@ public sealed partial class Workbook : IDisposable
         FileFormat = format;
     }
 
-    private void WriteFile(string path)
+    private void WriteFile(string path, string? password)
     {
         if (System.IO.Path.GetDirectoryName(path) is { } folder && !Directory.Exists(folder))
         {
@@ -292,7 +294,7 @@ public sealed partial class Workbook : IDisposable
         {
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite))
             {
-                Write(file);
+                Write(file, password);
             }
 
             File.Move(temporary, path, overwrite: true);
@@ -303,7 +305,7 @@ public sealed partial class Workbook : IDisposable
         }
     }
 
-    private void Write(Stream target)
+    private void Write(Stream target, string? password)
     {
         ObjectDisposedException.ThrowIf(_isClosed, this);
         if (HasVBProject && !AllowsMacros(FileFormat))
@@ -352,9 +354,9 @@ public sealed partial class Workbook : IDisposable
             }
         }
 
-        if (_password is not null)
+        if (password is not null)
         {
-            EncryptedFile.Encrypt(buffer, _password, target);
+            EncryptedFile.Encrypt(buffer, password, target);
             return;
         }
 
