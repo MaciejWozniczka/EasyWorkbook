@@ -24,8 +24,10 @@ internal sealed class RuleBlock
             .ToList();
     }
 
+    /// <summary>Pastes the rules to an area that holds one or more copies of the block.</summary>
     public void Paste(Worksheet target, CellArea area, bool transpose, bool withValidation)
     {
+        var bounds = BlockPart.Bounds(_parts);
         MergedAreas.Remove(target.Frame, area);
         RuleStore.ClearFormats(target.Frame, [area]);
         if (withValidation)
@@ -35,20 +37,28 @@ internal sealed class RuleBlock
 
         foreach (var merged in _merged)
         {
-            MergedAreas.Add(target.Frame, Place(merged));
+            foreach (var copy in Place(merged))
+            {
+                MergedAreas.Add(target.Frame, copy);
+            }
         }
 
         foreach (var rule in _rules.Where(rule => withValidation || !rule.IsValidation))
         {
-            rule.Paste(target, rule.Areas.ConvertAll(Place));
+            rule.Paste(target, [.. AreaList.Join(rule.Areas.SelectMany(Place).OrderBy(item => item.Top).ThenBy(item => item.Left))]);
         }
 
-        CellArea Place(CellArea part)
+        IEnumerable<CellArea> Place(CellArea part)
         {
+            if (part == bounds)
+            {
+                return [area];
+            }
+
             var (top, left) = (part.Top - 1, part.Left - 1);
-            return transpose
-                ? new CellArea(area.Top + left, area.Left + top, area.Top + left + part.ColumnCount - 1, area.Left + top + part.RowCount - 1)
-                : part.Offset(area.Top - 1, area.Left - 1);
+            return BlockPart.Tiles(bounds, area, transpose).Select(copy => transpose
+                ? new CellArea(copy.Top + left, copy.Left + top, copy.Top + left + part.ColumnCount - 1, copy.Left + top + part.RowCount - 1)
+                : part.Offset(copy.Top - 1, copy.Left - 1));
         }
     }
 

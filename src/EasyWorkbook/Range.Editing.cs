@@ -227,14 +227,11 @@ public sealed partial class Range
         foreach (var area in destination.CellAreas)
         {
             var isMultiple = area.RowCount % rows == 0 && area.ColumnCount % columns == 0;
-            var (bottom, right) = isMultiple ? (area.Bottom, area.Right) : (area.Top, area.Left);
-            for (var top = area.Top; top <= bottom; top += rows)
-            {
-                for (var left = area.Left; left <= right; left += columns)
-                {
-                    block.Paste(destination.Worksheet, top, left, type, transpose);
-                }
-            }
+            block.Paste(
+                destination.Worksheet,
+                isMultiple ? area : CellArea.FromCorners(area.Top, area.Left, (long)area.Top + rows - 1, (long)area.Left + columns - 1),
+                type,
+                transpose);
         }
 
         destination.Worksheet.Workbook.MarkChanged();

@@ -29,17 +29,29 @@ internal sealed class CellBlock
 
     public int ColumnCount => _bounds.ColumnCount;
 
-    public void Paste(Worksheet target, int top, int left, XlPasteType type, bool transpose)
+    /// <summary>Fills an area, whose size is a multiple of the block, with copies of the block.</summary>
+    public void Paste(Worksheet target, CellArea area, XlPasteType type, bool transpose)
     {
-        var size = transpose ? (Rows: ColumnCount, Columns: RowCount) : (Rows: RowCount, Columns: ColumnCount);
-        var area = CellArea.FromCorners(top, left, (long)top + size.Rows - 1, (long)left + size.Columns - 1);
         Clear(target, area, type);
-        if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
+        var withFormats = type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats;
+        if (withFormats)
         {
-            PasteLines(target, area);
             _rules.Paste(target, area, transpose, withValidation: type == XlPasteType.xlPasteAll);
         }
 
+        foreach (var copy in BlockPart.Tiles(_bounds, area, transpose))
+        {
+            if (withFormats)
+            {
+                PasteLines(target, copy);
+            }
+
+            PasteCells(target, copy.Top, copy.Left, type, transpose);
+        }
+    }
+
+    private void PasteCells(Worksheet target, int top, int left, XlPasteType type, bool transpose)
+    {
         foreach (var (sourceRow, sourceColumn, source, fromRow, fromColumn) in _cells)
         {
             var (row, column) = transpose ? (top + sourceColumn, left + sourceRow) : (top + sourceRow, left + sourceColumn);
