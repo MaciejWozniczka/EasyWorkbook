@@ -8,5 +8,6 @@ FormattingSample.Create(Path.Combine(folder, "2-formatting.xlsx"));
 ChartsSample.Create(Path.Combine(folder, "3-charts.xlsx"));
 PivotTablesSample.Create(Path.Combine(folder, "4-pivot-tables.xlsx"));
 MacrosSample.Create(Path.Combine(folder, "5-macros.xlsm"));
+DataSample.Create(Path.Combine(folder, "6-dotnet-data.xlsx"));
 
 Console.WriteLine($"Files are in {folder}");

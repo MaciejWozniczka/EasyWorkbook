@@ -64,11 +64,17 @@ internal sealed class CellBlock
 
             switch (type)
             {
-                case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas:
+                case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas when !source.IsSpillResult:
                     cell.SetContent(source.Value, ShiftFormula(source.Formula, row, column, _area.Top + sourceRow, _area.Left + sourceColumn));
                     if (cell.Formula is not null)
                     {
                         cell.Value = null;
+                        cell.CellMetadata = source.CellMetadata;
+                        DynamicArrays.Import(cell, target.Workbook.Part);
+                        if (cell.IsSpilling)
+                        {
+                            cell.Formula = cell.Formula with { ArrayReference = A1.CellName(row, column) };
+                        }
                     }
 
                     break;
@@ -89,10 +95,7 @@ internal sealed class CellBlock
             return null;
         }
 
-        var (rows, columns) = (row - fromRow, column - fromColumn);
-        return new CellFormula(
-            FormulaText.Shift(formula.Text, rows, columns),
-            formula.ArrayReference is null ? null : A1.Parse(formula.ArrayReference).Offset(rows, columns).ToString());
+        return formula.Offset(row - fromRow, column - fromColumn);
     }
 
     private static void Clear(Worksheet target, CellArea area, XlPasteType type)

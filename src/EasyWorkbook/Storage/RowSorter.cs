@@ -32,7 +32,7 @@ internal static class RowSorter
             {
                 if (cell.Formula is { RawXml: null } formula)
                 {
-                    cell.Formula = formula with { Text = FormulaText.Shift(formula.Text, first + index - row, 0) };
+                    cell.Formula = formula.Offset(first + index - row, 0);
                 }
 
                 sheet.Data.Set(first + index, column, cell);

@@ -36,21 +36,89 @@ Names of objects, members, arguments and constants are the same as in VBA. C# ne
 | `rng.Address(False, False)` | `rng.GetAddress(false, false)` |
 | `For Each c In rng` | `foreach (var c in rng)` |
 
-Add `using static EasyWorkbook.XlDirection;` to write just `xlUp`.
+To write constants as in VBA, just `xlUp`, add this to the project file. It also makes `Range` mean the range of
+EasyWorkbook and not the one from `System`:
+
+```xml
+<PropertyGroup>
+  <EasyWorkbookUsings>enable</EasyWorkbookUsings>
+</PropertyGroup>
+```
+
+Lines such as `Application.ScreenUpdating = False` can be deleted, because there is no screen to update.
+
+## Working with .NET data
+
+These members do not exist in VBA, but save many loops:
+
+```csharp
+public record Order(int Id, [property: DisplayName("Client name")] string Client, decimal? Price, DateTime Date);
+
+// A list of objects as a table: headers come from the properties, texts never become formulas
+var data = ws.Range["A1"].CopyFromCollection(orders);
+ws.ListObjects.Add(XlListObjectSourceType.xlSrcRange, data).Name = "Orders";
+ws.Columns["A:D"].AutoFit();
+
+// And back: columns are matched by name, in any order
+List<Order> orders = ws.Range["A1"].CurrentRegion.ToCollection<Order>();
+
+// One cell, converted
+var count = ws.Range["B2"].GetValue<int>();      // 0 for an empty cell
+var date = ws.Range["B3"].GetValue<DateOnly?>(); // null for an empty cell
+
+// ADO.NET
+ws.Range["A2"].CopyFromRecordset(reader);        // without headers, as in VBA
+DataTable table = ws.UsedRange.ToDataTable();
+```
+
+In ASP.NET, a file can be returned without saving it on disk:
+
+```csharp
+app.MapGet("/report", () =>
+{
+    using var excel = new Application();
+    var wb = excel.Workbooks.Add();
+    wb.Worksheets[1].Range["A1"].CopyFromCollection(orders);
+    var stream = new MemoryStream();
+    wb.SaveAs(stream);
+    stream.Position = 0;
+    return Results.File(stream, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "report.xlsx");
+});
+```
+
+## Coming from EPPlus
+
+| EPPlus | EasyWorkbook |
+| --- | --- |
+| `new ExcelPackage(file)` | `app.Workbooks.Open(path)` |
+| `package.Workbook.Worksheets.Add("Data")` | `wb.Worksheets.Add().Name = "Data"` |
+| `ws.Cells["A1"]` | `ws.Range["A1"]` |
+| `ws.Dimension` | `ws.UsedRange` |
+| `cell.Style.Font.Bold` | `cell.Font.Bold` |
+| `cell.Style.Numberformat.Format` | `cell.NumberFormat` |
+| `cell.Style.Fill.BackgroundColor.SetColor(color)` | `cell.Interior.Color = color` |
+| `range.LoadFromCollection(items, true)` | `range.CopyFromCollection(items)` |
+| `range.LoadFromDataTable(table, true)` | `range.CopyFromRecordset(table, Headers: true)` |
+| `range.ToCollection<T>()`, `ToDataTable()` | the same |
+| `cell.GetValue<int>()` | the same |
 
 ## Good to know
 
 - **Formulas are calculated by Excel.** The library stores them and Excel calculates them when it opens the file.
   Reading the value of a formula you have just written throws an exception. In Protected View, Excel shows results
   only after "Enable Editing".
+- **Formulas use English names and commas**, as `Formula` does in VBA: `=SUM(A1,B1)`, not `=SUMA(A1;B1)`. Formulas with
+  semicolons or missing brackets are rejected at once.
+- **`Formula2` spills.** Use it for `FILTER`, `UNIQUE`, `SORT` and similar functions of Excel 2021 and 365.
 - **`AutoFit` is approximate.** Text is measured without fonts, and formulas that Excel has not calculated yet are
   skipped.
 - **Protection is not encryption.** `Protect` prevents accidental changes, and this library ignores it.
 - **Text stays text.** `Value = "123"` stores text, while VBA would convert it to a number. As in VBA, text that
-  starts with `=` becomes a formula; put an apostrophe in front of untrusted text to prevent that.
+  starts with `=` becomes a formula; put an apostrophe in front of untrusted text to prevent that. Lists and data
+  tables are safe: their text is never a formula.
 - **Nothing is lost.** Parts of a file that the library does not support yet are written back unchanged.
 - **One `Application` per thread.** Instances are independent of each other.
-- **`Range` also exists in `System`.** Use `var`, or add `using Range = EasyWorkbook.Range;`.
+- **`Range` also exists in `System`.** Use `var`, `EasyWorkbookUsings`, or `using Range = EasyWorkbook.Range;`.
 
 ## Supported files
 
@@ -63,7 +131,8 @@ are not supported.
 - Worksheets: `Add`, `Copy`, `Move`, `Delete`, `Name`, `Visible`, `UsedRange`
 - Ranges: `Offset`, `Resize`, `End`, `CurrentRegion`, `Union`, `Intersect`, `EntireRow`, `EntireColumn`
 - Data: `Value`, `Value2`, `Text`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`
-- Formulas: `Formula`, `FormulaR1C1`, `FormulaArray`; references are kept correct when cells or sheets move
+- .NET data: `CopyFromCollection`, `CopyFromRecordset`, `ToCollection`, `ToDataTable`, `GetValue`
+- Formulas: `Formula`, `Formula2`, `FormulaR1C1`, `FormulaArray`; references are kept correct when cells or sheets move
 - Defined names
 - Formats: `Font`, `Interior`, `Borders`, `NumberFormat`, alignment, `Style`, `Merge`, `ColumnWidth`, `RowHeight`,
   `AutoFit`, `Group`
