@@ -1,4 +1,5 @@
 using System.Text;
+using DocumentFormat.OpenXml;
 using EasyWorkbook.Addressing;
 using EasyWorkbook.Formatting;
 using EasyWorkbook.Storage;
@@ -165,44 +166,64 @@ public sealed class PageSetup
     /// <summary>Left part of the header. Codes such as <c>&amp;P</c> (page) and <c>&amp;D</c> (date) work as in VBA.</summary>
     public string LeftHeader
     {
-        get => GetSection(isHeader: true, 'L');
-        set => SetSection(isHeader: true, 'L', value);
+        get => Section<S.OddHeader>('L').Text;
+        set => Section<S.OddHeader>('L').Text = value;
     }
 
     /// <summary>Center part of the header.</summary>
     public string CenterHeader
     {
-        get => GetSection(isHeader: true, 'C');
-        set => SetSection(isHeader: true, 'C', value);
+        get => Section<S.OddHeader>('C').Text;
+        set => Section<S.OddHeader>('C').Text = value;
     }
 
     /// <summary>Right part of the header.</summary>
     public string RightHeader
     {
-        get => GetSection(isHeader: true, 'R');
-        set => SetSection(isHeader: true, 'R', value);
+        get => Section<S.OddHeader>('R').Text;
+        set => Section<S.OddHeader>('R').Text = value;
     }
 
     /// <summary>Left part of the footer.</summary>
     public string LeftFooter
     {
-        get => GetSection(isHeader: false, 'L');
-        set => SetSection(isHeader: false, 'L', value);
+        get => Section<S.OddFooter>('L').Text;
+        set => Section<S.OddFooter>('L').Text = value;
     }
 
     /// <summary>Center part of the footer.</summary>
     public string CenterFooter
     {
-        get => GetSection(isHeader: false, 'C');
-        set => SetSection(isHeader: false, 'C', value);
+        get => Section<S.OddFooter>('C').Text;
+        set => Section<S.OddFooter>('C').Text = value;
     }
 
     /// <summary>Right part of the footer.</summary>
     public string RightFooter
     {
-        get => GetSection(isHeader: false, 'R');
-        set => SetSection(isHeader: false, 'R', value);
+        get => Section<S.OddFooter>('R').Text;
+        set => Section<S.OddFooter>('R').Text = value;
     }
+
+    /// <summary>Uses <see cref="FirstPage"/> for the first page. Otherwise it looks like the others.</summary>
+    public bool DifferentFirstPageHeaderFooter
+    {
+        get => _sheet.Frame.GetFirstChild<S.HeaderFooter>()?.DifferentFirst?.Value ?? false;
+        set => Edit<S.HeaderFooter>().DifferentFirst = value ? true : null;
+    }
+
+    /// <summary>Uses <see cref="EvenPage"/> for even pages. Otherwise they look like the others.</summary>
+    public bool OddAndEvenPagesHeaderFooter
+    {
+        get => _sheet.Frame.GetFirstChild<S.HeaderFooter>()?.DifferentOddEven?.Value ?? false;
+        set => Edit<S.HeaderFooter>().DifferentOddEven = value ? true : null;
+    }
+
+    /// <summary>Header and footer of the first page, for example <c>FirstPage.CenterHeader.Text</c>.</summary>
+    public Page FirstPage => new(Section<S.FirstHeader>, Section<S.FirstFooter>);
+
+    /// <summary>Header and footer of even pages.</summary>
+    public Page EvenPage => new(Section<S.EvenHeader>, Section<S.EvenFooter>);
 
     private S.PageSetup Setup => Edit<S.PageSetup>();
 
@@ -271,39 +292,28 @@ public sealed class PageSetup
     }
 
     private T Edit<T>()
-        where T : DocumentFormat.OpenXml.OpenXmlElement, new()
+        where T : OpenXmlElement, new()
     {
         _sheet.Workbook.Saved = false;
         return _sheet.Frame.GetOrAddChild<T>();
     }
 
-    private string GetSection(bool isHeader, char section)
-    {
-        var stored = _sheet.Frame.GetFirstChild<S.HeaderFooter>();
-        return Split(isHeader ? stored?.OddHeader?.Text : stored?.OddFooter?.Text).GetValueOrDefault(section, string.Empty);
-    }
+    private HeaderFooter Section<T>(char section)
+        where T : OpenXmlLeafTextElement, new() => new(
+            () => Split(_sheet.Frame.GetFirstChild<S.HeaderFooter>()?.GetFirstChild<T>()?.Text).GetValueOrDefault(section, string.Empty),
+            value =>
+            {
+                var stored = Edit<S.HeaderFooter>();
+                var parts = Split(stored.GetFirstChild<T>()?.Text);
+                parts[section] = value;
+                var text = string.Concat("LCR".Where(key => parts.GetValueOrDefault(key, string.Empty).Length > 0).Select(key => $"&{key}{parts[key]}"));
+                if (text.Length > 255)
+                {
+                    throw new ArgumentException("A header or footer can have at most 255 characters.");
+                }
 
-    private void SetSection(bool isHeader, char section, string value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        var stored = Edit<S.HeaderFooter>();
-        var parts = Split(isHeader ? stored.OddHeader?.Text : stored.OddFooter?.Text);
-        parts[section] = value;
-        var text = string.Concat("LCR".Where(key => parts.GetValueOrDefault(key, string.Empty).Length > 0).Select(key => $"&{key}{parts[key]}"));
-        if (text.Length > 255)
-        {
-            throw new ArgumentException("A header or footer can have at most 255 characters.");
-        }
-
-        if (isHeader)
-        {
-            stored.SetChild(text.Length == 0 ? null : new S.OddHeader(text));
-        }
-        else
-        {
-            stored.SetChild(text.Length == 0 ? null : new S.OddFooter(text));
-        }
-    }
+                stored.SetChild(text.Length == 0 ? null : new T { Text = text });
+            });
 
     private string Title(Func<CellArea, bool> isWanted) => string.Join(',',
         (_sheet.Names.Find(PrintTitlesName)?.TryGetRange()?.CellAreas ?? []).Where(isWanted).Select(area => A1.Format(area, true, true)));

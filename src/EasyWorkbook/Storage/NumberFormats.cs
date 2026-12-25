@@ -6,6 +6,7 @@ namespace EasyWorkbook.Storage;
 internal static partial class NumberFormats
 {
     public const string General = "General";
+    public const string Text = "@";
     public const uint ShortDateId = 14;
     public const uint DateTimeId = 22;
     public const uint DurationId = 46;

@@ -14,6 +14,12 @@ public sealed class Window
     /// <summary>The worksheet whose view is changed.</summary>
     public Worksheet ActiveSheet => _workbook.ActiveSheet;
 
+    /// <summary>The active cell of the worksheet.</summary>
+    public Range ActiveCell => ActiveSheet.ActiveCell;
+
+    /// <summary>The selected cells of the worksheet.</summary>
+    public Range Selection => ActiveSheet.Selection;
+
     /// <summary>Zoom in percent, from 10 to 400.</summary>
     public int Zoom
     {

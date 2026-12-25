@@ -106,6 +106,9 @@ public sealed partial class Range
     /// </summary>
     public string Text => TextOf(Row, Column);
 
+    /// <summary>Characters of the text in the first cell, for example <c>Characters[1, 5].Font.Bold = true</c>.</summary>
+    public Characters Characters => new(this);
+
     /// <summary>Removes contents and keeps formats.</summary>
     public void ClearContents()
     {
@@ -122,6 +125,14 @@ public sealed partial class Range
             }
         }
 
+        Worksheet.Workbook.MarkChanged();
+    }
+
+    /// <summary>Writes a string or rich text to the first cell.</summary>
+    internal void WriteText(object? text)
+    {
+        RequireTextLength(text is RichText rich ? rich.Text : (string?)text);
+        WriteCell(Row, Column, text, null);
         Worksheet.Workbook.MarkChanged();
     }
 
@@ -256,6 +267,14 @@ public sealed partial class Range
             : cell.PlainValue;
     }
 
+    private static void RequireTextLength(string? text)
+    {
+        if (text?.Length > MaxTextLength)
+        {
+            throw new ArgumentException($"A cell can hold at most {MaxTextLength} characters.");
+        }
+    }
+
     private static bool LooksLikeFormula(string text) => text is ['=' or '\'', ..];
 
     /// <summary>
@@ -306,9 +325,8 @@ public sealed partial class Range
             case null or DBNull:
                 return null;
             case string text:
-                return text.Length <= MaxTextLength
-                    ? text
-                    : throw new ArgumentException($"A cell can hold at most {MaxTextLength} characters.");
+                RequireTextLength(text);
+                return text;
             case bool or XlCVError:
                 return value;
             case char or Guid or Enum:

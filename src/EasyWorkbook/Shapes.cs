@@ -92,6 +92,15 @@ public sealed class Shapes : VbaNamedCollection<Shape>
         return Add(ShapeBuilder.Create(NewProperties("Shape"), geometry), new ShapeBounds(Left, Top, Width, Height), XlPlacement.xlMoveAndSize);
     }
 
+    /// <summary>Adds a text box. Fill it with <c>TextFrame2.TextRange.Text</c>.</summary>
+    /// <param name="Orientation">Direction of the text.</param>
+    /// <param name="Left">Distance in points from the left edge of the sheet.</param>
+    /// <param name="Top">Distance in points from the top edge of the sheet.</param>
+    /// <param name="Width">Width in points.</param>
+    /// <param name="Height">Height in points.</param>
+    public Shape AddTextbox(MsoTextOrientation Orientation, double Left, double Top, double Width, double Height) => Add(
+        ShapeBuilder.CreateTextBox(NewProperties("TextBox"), Orientation), new ShapeBounds(Left, Top, Width, Height), XlPlacement.xlMoveAndSize);
+
     internal DrawingsPart DrawingsPart
     {
         get

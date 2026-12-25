@@ -16,30 +16,15 @@ internal static class RowSorter
             return;
         }
 
-        var first = header == XlYesNoGuess.xlYes || (header == XlYesNoGuess.xlGuess && LooksLikeHeader(sheet, area)) ? area.Top + 1 : area.Top;
+        var first = FirstDataRow(sheet, area, header);
         var rows = Enumerable.Range(first, Math.Max(0, used.Value.Bottom - first + 1))
             .Select(row => (Row: row, Values: keys.Select(key => ValueAt(sheet, row, key.Column)).ToArray()))
             .ToList();
         var comparer = matchCase ? StringComparer.CurrentCulture : StringComparer.CurrentCultureIgnoreCase;
 
         // OrderBy is stable, like sorting in Excel.
-        var sorted = rows.Order(Comparer<(int Row, object?[] Values)>.Create((left, right) => Compare(left.Values, right.Values))).ToList();
-        var cells = sorted.Select(item => sheet.Data.CellsIn(area with { Top = item.Row, Bottom = item.Row }).ToList()).ToList();
-        sheet.Data.Remove(area with { Top = first });
-        for (var index = 0; index < cells.Count; index++)
-        {
-            foreach (var (row, column, cell) in cells[index])
-            {
-                if (cell.Formula is { RawXml: null } formula)
-                {
-                    cell.Formula = formula.Offset(first + index - row, 0);
-                }
-
-                sheet.Data.Set(first + index, column, cell);
-            }
-        }
-
-        sheet.Workbook.MarkChanged();
+        var sorted = rows.Order(Comparer<(int Row, object?[] Values)>.Create((left, right) => Compare(left.Values, right.Values)));
+        Arrange(sheet, area with { Top = first }, sorted.Select(item => item.Row).ToList());
 
         int Compare(object?[] left, object?[] right)
         {
@@ -55,6 +40,31 @@ internal static class RowSorter
             return 0;
         }
     }
+
+    /// <summary>Replaces the contents of the area with the given rows of it, in that order. Rows left out are lost.</summary>
+    public static void Arrange(Worksheet sheet, CellArea area, IReadOnlyList<int> rows)
+    {
+        var cells = rows.Select(row => sheet.Data.CellsIn(area with { Top = row, Bottom = row }).ToList()).ToList();
+        sheet.Data.Remove(area);
+        for (var index = 0; index < cells.Count; index++)
+        {
+            foreach (var (row, column, cell) in cells[index])
+            {
+                if (cell.Formula is { RawXml: null } formula)
+                {
+                    cell.Formula = formula.Offset(area.Top + index - row, 0);
+                }
+
+                sheet.Data.Set(area.Top + index, column, cell);
+            }
+        }
+
+        sheet.Workbook.MarkChanged();
+    }
+
+    /// <summary>The first row under the header, or the first row of an area without one.</summary>
+    public static int FirstDataRow(Worksheet sheet, CellArea area, XlYesNoGuess header) =>
+        header == XlYesNoGuess.xlYes || (header == XlYesNoGuess.xlGuess && LooksLikeHeader(sheet, area)) ? area.Top + 1 : area.Top;
 
     private static object? ValueAt(Worksheet sheet, int row, int column) =>
         sheet.Data.Find(row, column) is not { } cell ? null

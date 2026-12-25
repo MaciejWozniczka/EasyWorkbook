@@ -45,7 +45,22 @@ EasyWorkbook and not the one from `System`:
 </PropertyGroup>
 ```
 
-Lines such as `Application.ScreenUpdating = False` can be deleted, because there is no screen to update.
+Macros can be moved almost line by line. Switches such as `ScreenUpdating`, `DisplayAlerts` and `Calculation` are
+accepted and have no effect, because there is no Excel window:
+
+```csharp
+app.ScreenUpdating = false;
+app.Range["A2:A3"].Select();
+app.Selection.AutoFill(app.Range["A2:A100"]);
+app.ActiveCell.Characters[1, 5].Font.Bold = true;
+
+ws.Range["A1:D500"].RemoveDuplicates(Columns: [1, 2], Header: XlYesNoGuess.xlYes);
+ws.Columns["F"].TextToColumns(Semicolon: true);
+
+// SpecialCells returns null where VBA raises an error
+ws.UsedRange.Columns[1].SpecialCells(XlCellType.xlCellTypeBlanks)?.EntireRow.Delete();
+ws.UsedRange.SpecialCells(XlCellType.xlCellTypeVisible)?.Copy(report.Range["A1"]);
+```
 
 ## Working with .NET data
 
@@ -114,7 +129,8 @@ are not supported.
 - Workbooks: `Add`, `Open`, `Save`, `SaveAs`, `SaveCopyAs`, `Close`, from paths and streams
 - Worksheets: `Add`, `Copy`, `Move`, `Delete`, `Name`, `Visible`, `UsedRange`
 - Ranges: `Offset`, `Resize`, `End`, `CurrentRegion`, `Union`, `Intersect`, `EntireRow`, `EntireColumn`
-- Data: `Value`, `Value2`, `Text`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`
+- Data: `Value`, `Value2`, `Text`, `Characters`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`,
+  `AutoFill`, `RemoveDuplicates`, `SpecialCells`, `TextToColumns`
 - .NET data: `CopyFromCollection`, `CopyFromRecordset`, `ToCollection`, `ToDataTable`, `GetValue`
 - Formulas: `Formula`, `Formula2`, `FormulaR1C1`, `FormulaArray`; references are kept correct when cells or sheets move
 - Defined names
@@ -122,11 +138,13 @@ are not supported.
   `AutoFit`, `Group`
 - Conditional formats: values, formulas, text, highest values, averages, duplicates, color scales, data bars, icon sets
 - Tables: `ListObjects`, `ListColumns`, `ListRows`, totals, and references such as `Range["Orders[Price]"]` and `[@Price]`
-- `AutoFilter`, `Validation`, `Hyperlinks`, comments, `Shapes.AddPicture`
+- `AutoFilter`, `Validation`, `Hyperlinks`, comments, `Shapes.AddPicture`, `Shapes.AddTextbox`
 - Charts: `ChartObjects.Add`, `Shapes.AddChart2`, `SetSourceData`, `SeriesCollection`, `Axes`, combination charts,
   secondary axes, data labels, trendlines; column, bar, line, area, pie, doughnut, radar, scatter and bubble
 - Pivot tables: `PivotCaches.Create`, `CreatePivotTable`, `PivotFields`, `Orientation`, `AddDataField`, `PivotItems`,
   `CurrentPage`, `CalculatedFields`, `AutoSort`, `RowAxisLayout`, `TableStyle2`; Excel fills them when the file is opened
 - Macros: `VBProject`, `VBComponents` (`Add`, `Import`, `Export`, `Remove`), `CodeModule` (`Lines`, `AddFromString`, `InsertLines`,
   `ReplaceLine`, `DeleteLines`), `Shapes.AddShape` with `OnAction`; code is edited, never run
-- `ActiveWindow` (frozen panes, zoom), `PageSetup`, `Tab.Color`, `Protect` for sheets and workbooks
+- `ActiveCell`, `Selection`, `ActiveWindow` (frozen panes, zoom), `Tab.Color`, `Protect` for sheets and workbooks
+- Printing: `PageSetup`, with headers of the first and of even pages, `HPageBreaks`, `VPageBreaks`
+- File properties: `Title`, `Author`, `BuiltinDocumentProperties`

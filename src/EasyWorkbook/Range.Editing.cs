@@ -73,6 +73,7 @@ public sealed partial class Range
             foreach (var (row, column, cell) in Worksheet.Data.CellsIn(area).ToList())
             {
                 cell.Style = 0;
+                cell.Value = cell.PlainValue;
                 if (cell.IsEmpty)
                 {
                     Worksheet.Data.Remove(CellArea.Cell(row, column));
@@ -85,15 +86,16 @@ public sealed partial class Range
 
     /// <summary>
     /// Copies the range. Relative references in formulas are adjusted. A target larger than the source by a whole
-    /// multiple is filled with repeated copies.
+    /// multiple is filled with repeated copies. Several areas that line up, such as the visible cells of a filtered
+    /// list, are pasted without gaps between them.
     /// </summary>
     /// <param name="Destination">Top left cell of the target, on any open workbook. When omitted, the range waits
     /// for <see cref="PasteSpecial"/>, which copies its contents as they are at that moment.</param>
     public void Copy(Range? Destination = null)
     {
-        RequireSingleArea();
         if (Destination is null)
         {
+            _ = Grid();
             Application.Clipboard = this;
             return;
         }
@@ -166,7 +168,7 @@ public sealed partial class Range
             throw new InvalidOperationException("Inserting would push cells with data off the worksheet.");
         }
 
-        Worksheet.Apply(StructuralEdit.Create(Worksheet.Name, area, isDown, isInsert: true));
+        Worksheet.Apply(StructuralEdit.Create(area, isDown, isInsert: true));
         CopyFormatFromNeighbour(area, isDown);
     }
 
@@ -176,13 +178,13 @@ public sealed partial class Range
     public void Delete(XlDeleteShiftDirection? Shift = null)
     {
         // Bottom-up and right to left, so deleting one area does not move the ones still to be deleted.
-        foreach (var area in CellAreas.OrderByDescending(area => area.Top).ThenByDescending(area => area.Left))
+        Worksheet.Apply(CellAreas.OrderByDescending(area => area.Top).ThenByDescending(area => area.Left).Select(area =>
         {
             var isUp = Shift is null
                 ? area.IsEntireRows || (!area.IsEntireColumns && area.ColumnCount >= area.RowCount)
                 : Shift == XlDeleteShiftDirection.xlShiftUp;
-            Worksheet.Apply(StructuralEdit.Create(Worksheet.Name, area, isUp, isInsert: false));
-        }
+            return StructuralEdit.Create(area, isUp, isInsert: false);
+        }).ToArray());
     }
 
     /// <summary>Sorts the rows of the range. Text is compared without case and empty cells go last.</summary>
@@ -220,10 +222,22 @@ public sealed partial class Range
 
     private static void PasteFrom(Range source, Range destination, XlPasteType type, bool transpose)
     {
-        var block = new CellBlock(source.Worksheet, source.FirstArea);
-        var (rows, columns) = transpose
-            ? (source.FirstArea.ColumnCount, source.FirstArea.RowCount)
-            : (source.FirstArea.RowCount, source.FirstArea.ColumnCount);
+        var (rowSpans, columnSpans) = source.Grid();
+        var blocks = new List<(CellBlock Block, int Row, int Column)>();
+        var (height, width) = (0, 0);
+        foreach (var (top, bottom) in rowSpans)
+        {
+            width = 0;
+            foreach (var (left, right) in columnSpans)
+            {
+                blocks.Add((new CellBlock(source.Worksheet, new CellArea(top, left, bottom, right)), height, width));
+                width += right - left + 1;
+            }
+
+            height += bottom - top + 1;
+        }
+
+        var (rows, columns) = transpose ? (width, height) : (height, width);
         foreach (var area in destination.CellAreas)
         {
             var isMultiple = area.RowCount % rows == 0 && area.ColumnCount % columns == 0;
@@ -232,12 +246,29 @@ public sealed partial class Range
             {
                 for (var left = area.Left; left <= right; left += columns)
                 {
-                    block.Paste(destination.Worksheet, top, left, type, transpose);
+                    foreach (var (block, row, column) in blocks)
+                    {
+                        var (down, across) = transpose ? (column, row) : (row, column);
+                        block.Paste(destination.Worksheet, top + down, left + across, type, transpose);
+                    }
                 }
             }
         }
 
         destination.Worksheet.Workbook.MarkChanged();
+    }
+
+    /// <summary>The rows and columns of areas that line up like cells of a table.</summary>
+    private (List<(int First, int Last)> Rows, List<(int First, int Last)> Columns) Grid()
+    {
+        var rows = CellAreas.Select(area => (area.Top, area.Bottom)).Distinct().Order().ToList();
+        var columns = CellAreas.Select(area => (area.Left, area.Right)).Distinct().Order().ToList();
+        return (long)rows.Count * columns.Count == CellAreas.Distinct().LongCount() && AreSeparate(rows) && AreSeparate(columns)
+            ? (rows, columns)
+            : throw new InvalidOperationException("Only areas with the same rows or the same columns can be copied together.");
+
+        static bool AreSeparate(List<(int First, int Last)> spans) =>
+            spans.Zip(spans.Skip(1)).All(pair => pair.First.Last < pair.Second.First);
     }
 
     private void CopyFormatFromNeighbour(CellArea area, bool isDown)

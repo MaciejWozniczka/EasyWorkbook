@@ -23,6 +23,24 @@ public sealed class Application : IDisposable
     /// <summary>View settings of the active sheet, such as frozen panes and zoom.</summary>
     public Window ActiveWindow => new(ActiveWorkbook ?? throw new InvalidOperationException("No workbook is open."));
 
+    /// <summary>The active cell. Prefer variables such as <c>ws.Range["A1"]</c>, which do not depend on what is active.</summary>
+    public Range ActiveCell => ActiveWindow.ActiveCell;
+
+    /// <summary>The selected cells.</summary>
+    public Range Selection => ActiveWindow.Selection;
+
+    /// <summary>Ranges of the active sheet by address or name, as <c>Range</c> without a sheet in VBA.</summary>
+    public RangeSelector Range => ActiveWindow.ActiveSheet.Range;
+
+    /// <summary>All cells of the active sheet.</summary>
+    public Range Cells => ActiveWindow.ActiveSheet.Cells;
+
+    /// <summary>All rows of the active sheet.</summary>
+    public Range Rows => Cells.Rows;
+
+    /// <summary>All columns of the active sheet.</summary>
+    public Range Columns => Cells.Columns;
+
     /// <summary>
     /// <see cref="XlCalculationState.xlPending"/> after cells of any open workbook changed: formula results read
     /// from the file may then be out of date until Excel opens the saved file.
@@ -30,6 +48,34 @@ public sealed class Application : IDisposable
     public XlCalculationState CalculationState => Workbooks.Any(workbook => workbook.IsCalculationPending)
         ? XlCalculationState.xlPending
         : XlCalculationState.xlDone;
+
+    /// <summary>Has no effect: there is no Excel window. It lets code from VBA work unchanged.</summary>
+    public bool ScreenUpdating { get; set; } = true;
+
+    /// <summary>Has no effect: there is no Excel window. It lets code from VBA work unchanged.</summary>
+    public bool DisplayAlerts { get; set; } = true;
+
+    /// <summary>Has no effect: there is no Excel window. It lets code from VBA work unchanged.</summary>
+    public bool EnableEvents { get; set; } = true;
+
+    /// <summary>Has no effect: there is no Excel window. It lets code from VBA work unchanged.</summary>
+    public bool DisplayStatusBar { get; set; } = true;
+
+    /// <summary>Has no effect: there is no Excel window. It lets code from VBA work unchanged.</summary>
+    public bool PrintCommunication { get; set; } = true;
+
+    /// <summary>Has no effect: Excel always calculates a changed file when it opens it. It lets code from VBA work unchanged.</summary>
+    public XlCalculation Calculation { get; set; } = XlCalculation.xlCalculationAutomatic;
+
+    /// <summary>Has no effect: there is no Excel window. As in VBA, the value is false or a text.</summary>
+    public object StatusBar { get; set; } = false;
+
+    /// <summary>True when a range waits for <see cref="Range.PasteSpecial"/>. Assigning false forgets it.</summary>
+    public bool CutCopyMode
+    {
+        get => Clipboard is not null;
+        set => Clipboard = value ? Clipboard : null;
+    }
 
     /// <summary>The range last copied with <see cref="Range.Copy"/> without a destination.</summary>
     internal Range? Clipboard { get; set; }

@@ -18,43 +18,62 @@ internal static class WorkbookReferences
     private static readonly string[] ContainersRemovedWhenEmpty =
         ["mergeCells", "hyperlinks", "dataValidations", "protectedRanges", "ignoredErrors", "conditionalFormatting"];
 
-    public static void Apply(Workbook workbook, StructuralEdit edit)
+    /// <summary>Follows edits of one sheet, made in the given order. Formulas are rewritten once for all of them.</summary>
+    public static void Apply(Worksheet sheet, IReadOnlyList<StructuralEdit> edits)
     {
-        RewriteFormulas(workbook, (reference, contextSheet) =>
+        RewriteFormulas(sheet.Workbook, (reference, contextSheet) =>
         {
-            var isTarget = string.Equals(reference.Sheet ?? contextSheet, edit.Sheet, StringComparison.OrdinalIgnoreCase);
+            var isTarget = string.Equals(reference.Sheet ?? contextSheet, sheet.Name, StringComparison.OrdinalIgnoreCase);
             if (!isTarget || reference.IsExternal || reference.Area is not { } area)
             {
                 return reference;
             }
 
-            return edit.Apply(area) is { } moved ? reference.WithArea(moved) : null;
+            return ApplyAll(area) is { } moved ? reference.WithArea(moved) : null;
         });
 
-        var sheet = workbook.Worksheets[edit.Sheet];
         foreach (var (_, _, cell) in sheet.Data.CellsIn(CellArea.Sheet))
         {
             if (cell.Formula?.ArrayReference is { } arrayReference
-                && MapAreas(arrayReference, edit.Apply) is { } moved)
+                && MapAreas(arrayReference, ApplyAll) is { } moved)
             {
                 cell.Formula = cell.Formula with { ArrayReference = moved };
             }
         }
 
-        MapFrameAreas(sheet.Frame, edit.Apply);
-        if (edit.IsEntire)
+        MapFrameAreas(sheet.Frame, ApplyAll);
+        foreach (var edit in edits)
         {
-            if (!edit.AlongRows)
+            if (edit.IsEntire)
             {
-                sheet.ColumnStore.Apply(edit);
+                if (!edit.AlongRows)
+                {
+                    sheet.ColumnStore.Apply(edit);
+                }
+
+                MoveDrawings(sheet.Part, edit);
+                PageBreakStore.Apply(sheet.Frame, edit);
             }
 
-            MoveDrawings(sheet.Part, edit);
+            MoveTables(sheet, edit);
+            MoveComments(sheet.Part, edit);
+            MovePivotTables(sheet.Workbook, sheet, edit);
         }
 
-        MoveTables(sheet, edit);
-        MoveComments(sheet.Part, edit);
-        MovePivotTables(workbook, sheet, edit);
+        CellArea? ApplyAll(CellArea area)
+        {
+            foreach (var edit in edits)
+            {
+                if (edit.Apply(area) is not { } moved)
+                {
+                    return null;
+                }
+
+                area = moved;
+            }
+
+            return area;
+        }
     }
 
     public static void RenameSheet(Workbook workbook, string oldName, string newName)

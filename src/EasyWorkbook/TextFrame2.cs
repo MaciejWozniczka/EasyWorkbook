@@ -41,15 +41,15 @@ public sealed class TextRange2
         {
             ArgumentNullException.ThrowIfNull(value);
             var body = Body;
-            var paragraph = Paragraphs.FirstOrDefault()?.ParagraphProperties;
+            var first = Paragraphs.FirstOrDefault();
             var characters = body.Descendants<A.RunProperties>().FirstOrDefault();
             body.RemoveAllChildren<A.Paragraph>();
             foreach (var line in value.ReplaceLineEndings("\n").Split('\n'))
             {
                 var created = ShapeBuilder.Paragraph(line);
-                if (paragraph is not null)
+                if (first is not null)
                 {
-                    created.ParagraphProperties = (A.ParagraphProperties)paragraph.CloneNode(true);
+                    created.ParagraphProperties = (A.ParagraphProperties?)first.ParagraphProperties?.CloneNode(true);
                 }
 
                 if (characters is not null && created.GetFirstChild<A.Run>() is { } run)

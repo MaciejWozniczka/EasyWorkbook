@@ -68,11 +68,15 @@ public sealed partial class Range : IEnumerable<Range>
 
     /// <summary>Entire worksheet rows that contain the range.</summary>
     public Range EntireRow => new(
-        Worksheet, Array.ConvertAll(CellAreas, area => area with { Left = 1, Right = CellArea.MaxColumn }), RangeUnit.Rows);
+        Worksheet,
+        AreaList.JoinLines(Array.ConvertAll(CellAreas, area => area with { Left = 1, Right = CellArea.MaxColumn }), areRows: true),
+        RangeUnit.Rows);
 
     /// <summary>Entire worksheet columns that contain the range.</summary>
     public Range EntireColumn => new(
-        Worksheet, Array.ConvertAll(CellAreas, area => area with { Top = 1, Bottom = CellArea.MaxRow }), RangeUnit.Columns);
+        Worksheet,
+        AreaList.JoinLines(Array.ConvertAll(CellAreas, area => area with { Top = 1, Bottom = CellArea.MaxRow }), areRows: false),
+        RangeUnit.Columns);
 
     /// <summary>Moves the range: <c>Offset[1, 0]</c> is one row below.</summary>
     public RangeOffset Offset => new(this);
@@ -205,7 +209,15 @@ public sealed partial class Range : IEnumerable<Range>
     public void Select()
     {
         Worksheet.Activate();
-        Worksheet.SetSelection(this);
+        Worksheet.SetSelection(this, this);
+    }
+
+    /// <summary>Makes the first cell active. A selection that contains the cell stays.</summary>
+    public void Activate()
+    {
+        var selection = Worksheet.Selection;
+        Worksheet.Activate();
+        Worksheet.SetSelection(selection.CellAreas.Any(area => area.Contains(Row, Column)) ? selection : this, this);
     }
 
     /// <summary>Enumerates cells, or rows or columns for <see cref="Rows"/> and <see cref="Columns"/>.</summary>
