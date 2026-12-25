@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <None Include="../../src/EasyWorkbook/build/EasyWorkbook.targets" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="Files/*" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/EasyWorkbook/EasyWorkbook.csproj" />
   </ItemGroup>

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using EasyWorkbook.Storage;
 using OpenMcdf;
 
 namespace EasyWorkbook.Macros;
@@ -89,11 +90,11 @@ internal sealed class VbaProjectFile
             using var stream = new MemoryStream(file, writable: false);
             using var root = RootStorage.Open(stream);
             var code = root.OpenStorage(CodeStorage);
-            var records = VbaRecord.ReadAll(VbaCompressor.Decompress(ReadStream(code, DirectoryStream)));
+            var records = VbaRecord.ReadAll(VbaCompressor.Decompress(code.ReadStream(DirectoryStream)));
             var encoding = GetEncoding(records.Find(record => record.Id == VbaRecord.CodePage) is { Data.Length: 2 } page
                 ? BinaryPrimitives.ReadUInt16LittleEndian(page.Data)
                 : 1252);
-            var description = VbaDescription.Parse(encoding.GetString(ReadStream(root, DescriptionStream)));
+            var description = VbaDescription.Parse(encoding.GetString(root.ReadStream(DescriptionStream)));
             var modulesStart = records.FindIndex(record => record.Id == VbaRecord.ModuleCount);
             if (modulesStart < 0)
             {
@@ -155,13 +156,13 @@ internal sealed class VbaProjectFile
             var code = root.CreateStorage(CodeStorage);
             foreach (var module in _modules)
             {
-                WriteStream(code, module.Name, VbaCompressor.Compress(_encoding.GetBytes(module.Source)));
+                code.WriteStream(module.Name, VbaCompressor.Compress(_encoding.GetBytes(module.Source)));
             }
 
-            WriteStream(code, VersionStream, NoCompiledCode);
-            WriteStream(code, DirectoryStream, VbaCompressor.Compress(WriteDirectory()));
-            WriteStream(root, NamesStream, WriteNames());
-            WriteStream(root, DescriptionStream, _encoding.GetBytes(_description.ToString()));
+            code.WriteStream(VersionStream, NoCompiledCode);
+            code.WriteStream(DirectoryStream, VbaCompressor.Compress(WriteDirectory()));
+            root.WriteStream(NamesStream, WriteNames());
+            root.WriteStream(DescriptionStream, _encoding.GetBytes(_description.ToString()));
         }
 
         return result.ToArray();
@@ -185,7 +186,7 @@ internal sealed class VbaProjectFile
     private static VbaModule ReadModule(OpenMcdf.Storage code, List<VbaRecord> records, VbaDescription description, Encoding encoding)
     {
         var name = NameIn(VbaRecord.ModuleNameUnicode, VbaRecord.ModuleName);
-        var stream = ReadStream(code, NameIn(VbaRecord.ModuleStreamNameUnicode, VbaRecord.ModuleStreamName));
+        var stream = code.ReadStream(NameIn(VbaRecord.ModuleStreamNameUnicode, VbaRecord.ModuleStreamName));
         var offset = records.Find(record => record.Id == VbaRecord.ModuleSourceOffset) is { Data.Length: 4 } position
             ? BinaryPrimitives.ReadUInt32LittleEndian(position.Data)
             : 0;
@@ -203,20 +204,6 @@ internal sealed class VbaProjectFile
             : throw new InvalidDataException("A module of the macro project has no name.");
     }
 
-    private static byte[] ReadStream(OpenMcdf.Storage storage, string name)
-    {
-        using var stream = storage.OpenStream(name);
-        using var result = new MemoryStream();
-        stream.CopyTo(result);
-        return result.ToArray();
-    }
-
-    private static void WriteStream(OpenMcdf.Storage storage, string name, byte[] data)
-    {
-        using var stream = storage.CreateStream(name);
-        stream.Write(data);
-    }
-
     /// <summary>Copies forms, which have their own storages, and anything else that is not written here.</summary>
     private void CopyOtherEntries(RootStorage target)
     {
@@ -231,7 +218,7 @@ internal sealed class VbaProjectFile
         {
             if (entry.Type == EntryType.Stream)
             {
-                WriteStream(target, entry.Name, ReadStream(root, entry.Name));
+                target.WriteStream(entry.Name, root.ReadStream(entry.Name));
                 continue;
             }
 

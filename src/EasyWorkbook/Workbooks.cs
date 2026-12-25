@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Xml;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using EasyWorkbook.Encryption;
 using EasyWorkbook.Storage;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
@@ -35,20 +36,24 @@ public sealed class Workbooks : VbaNamedCollection<Workbook>
     /// <summary>Opens a file. The file is read into memory and not locked.</summary>
     /// <param name="Filename">Path of an .xlsx, .xlsm, .xltx or .xltm file.</param>
     /// <param name="ReadOnly">When true, <see cref="Workbook.Save"/> is not allowed.</param>
-    public Workbook Open(string Filename, bool ReadOnly = false)
+    /// <param name="Password">Password of an encrypted file. It is kept when the workbook is saved.</param>
+    /// <exception cref="UnauthorizedAccessException">The file is encrypted and the password is missing or wrong.</exception>
+    public Workbook Open(string Filename, bool ReadOnly = false, string? Password = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
         var path = Path.GetFullPath(Filename);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return Open(file, path, ReadOnly);
+        return Open(file, path, ReadOnly, Password);
     }
 
     /// <summary>Opens a workbook from a stream. The stream is copied and can be closed afterwards.</summary>
     /// <param name="stream">Readable stream with the file contents.</param>
-    public Workbook Open(Stream stream)
+    /// <param name="Password">Password of an encrypted file. It is kept when the workbook is saved.</param>
+    /// <exception cref="UnauthorizedAccessException">The file is encrypted and the password is missing or wrong.</exception>
+    public Workbook Open(Stream stream, string? Password = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Open(stream, path: null, readOnly: false);
+        return Open(stream, path: null, readOnly: false, Password);
     }
 
     /// <summary>Closes all workbooks without saving them.</summary>
@@ -81,23 +86,24 @@ public sealed class Workbooks : VbaNamedCollection<Workbook>
 
     private protected override string NameOf(Workbook item) => item.Name;
 
-    private Workbook Open(Stream source, string? path, bool readOnly)
+    private Workbook Open(Stream source, string? path, bool readOnly, string? password)
     {
         var memory = new MemoryStream();
         source.CopyTo(memory);
+        password = EncryptedFile.IsEncrypted(memory) ? EncryptedFile.Decrypt(ref memory, password) : null;
         SpreadsheetDocument? document = null;
         try
         {
             CheckUnpackedSize(memory);
             memory.Position = 0;
             document = SpreadsheetDocument.Open(memory, isEditable: true);
-            return Register(new Workbook(_application, document, $"Book{++_created}", path, readOnly));
+            return Register(new Workbook(_application, document, $"Book{++_created}", path, readOnly, password));
         }
         catch (Exception exception) when (exception is InvalidDataException or FileFormatException or OpenXmlPackageException or XmlException)
         {
             document?.Dispose();
             throw new InvalidDataException(
-                "The file is damaged or is not in the .xlsx or .xlsm format. Password-protected, .xls and .xlsb files are not supported.",
+                "The file is damaged or is not in the .xlsx or .xlsm format. The .xls and .xlsb formats are not supported.",
                 exception);
         }
     }

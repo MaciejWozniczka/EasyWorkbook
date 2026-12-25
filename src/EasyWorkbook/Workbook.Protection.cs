@@ -5,13 +5,35 @@ namespace EasyWorkbook;
 
 public sealed partial class Workbook
 {
+    /// <summary>The longest password that Excel accepts.</summary>
+    private const int MaxPasswordLength = 255;
+
+    private string? _password;
+
+    /// <summary>True when the file is encrypted and needs a password to be opened.</summary>
+    public bool HasPassword => _password is not null;
+
+    /// <summary>
+    /// Password needed to open the file, which is encrypted when it is saved. An empty text removes the password.
+    /// As in VBA, reading returns asterisks and never the password itself.
+    /// </summary>
+    public string Password
+    {
+        get => HasPassword ? "********" : string.Empty;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            ChangePassword(value);
+        }
+    }
+
     /// <summary>True when sheets cannot be added, deleted, renamed or moved in Excel.</summary>
     public bool ProtectStructure => Document.WorkbookProtection?.LockStructure?.Value ?? false;
 
     /// <summary>Protects the list of sheets against changes in Excel. This library can still change it.</summary>
     /// <param name="Password">Password needed to remove the protection.</param>
     /// <param name="Structure">Protects the list of sheets.</param>
-    /// <remarks>Protection prevents accidental changes. It does not encrypt the file.</remarks>
+    /// <remarks>Protection prevents accidental changes. To encrypt the file, set <see cref="Password"/>.</remarks>
     public void Protect(string? Password = null, bool Structure = true)
     {
         var protection = new S.WorkbookProtection { LockStructure = Structure ? true : null };
@@ -50,6 +72,22 @@ public sealed partial class Workbook
         }
 
         Document.WorkbookProtection = null;
+        Saved = false;
+    }
+
+    private void ChangePassword(string? password)
+    {
+        if (password is null)
+        {
+            return;
+        }
+
+        if (password.Length > MaxPasswordLength)
+        {
+            throw new ArgumentException($"A password can have at most {MaxPasswordLength} characters.");
+        }
+
+        _password = password.Length == 0 ? null : password;
         Saved = false;
     }
 }

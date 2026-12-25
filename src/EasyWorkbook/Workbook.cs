@@ -1,5 +1,6 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using EasyWorkbook.Encryption;
 using EasyWorkbook.Storage;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
@@ -27,7 +28,7 @@ public sealed partial class Workbook : IDisposable
     private VBProject? _macros;
     private bool _isClosed;
 
-    internal Workbook(Application application, SpreadsheetDocument package, string defaultName, string? path = null, bool readOnly = false)
+    internal Workbook(Application application, SpreadsheetDocument package, string defaultName, string? path = null, bool readOnly = false, string? password = null)
     {
         Application = application;
         _package = package;
@@ -41,6 +42,7 @@ public sealed partial class Workbook : IDisposable
         SharedStrings = Storage.SharedStrings.Read(Part);
         FilePath = path;
         ReadOnly = readOnly;
+        _password = password;
         Worksheets = new Sheets(this);
         Names = new Names(this, sheet: null);
     }
@@ -149,11 +151,13 @@ public sealed partial class Workbook : IDisposable
     /// <summary>Saves the workbook to a file, replacing an existing one, and keeps working on that file.</summary>
     /// <param name="Filename">Path of the file. Without an extension, the one of the format is added.</param>
     /// <param name="FileFormat">Format; when omitted, it follows from the extension.</param>
+    /// <param name="Password">Encrypts the file. When omitted, the current password stays; an empty text removes it.</param>
     /// <remarks>Saving as .xlsx or .xltx removes macros.</remarks>
-    public void SaveAs(string Filename, XlFileFormat? FileFormat = null)
+    public void SaveAs(string Filename, XlFileFormat? FileFormat = null, string? Password = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
         var (path, format) = ResolveTarget(Filename, FileFormat);
+        ChangePassword(Password);
         ChangeFormat(format);
         WriteFile(path);
         FilePath = path;
@@ -163,10 +167,12 @@ public sealed partial class Workbook : IDisposable
     /// <summary>Writes the workbook to a stream.</summary>
     /// <param name="stream">Writable stream. It is left open.</param>
     /// <param name="FileFormat">Format; when omitted, the current one stays.</param>
+    /// <param name="Password">Encrypts the file. When omitted, the current password stays; an empty text removes it.</param>
     /// <remarks>Saving as .xlsx or .xltx removes macros.</remarks>
-    public void SaveAs(Stream stream, XlFileFormat? FileFormat = null)
+    public void SaveAs(Stream stream, XlFileFormat? FileFormat = null, string? Password = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ChangePassword(Password);
         if (FileFormat is { } format)
         {
             ChangeFormat(format);
@@ -344,6 +350,12 @@ public sealed partial class Workbook : IDisposable
             {
                 copy.ChangeDocumentType(type);
             }
+        }
+
+        if (_password is not null)
+        {
+            EncryptedFile.Encrypt(buffer, _password, target);
+            return;
         }
 
         buffer.Position = 0;

@@ -101,6 +101,19 @@ app.MapGet("/report", () =>
 });
 ```
 
+## Files with a password
+
+```csharp
+var wb = app.Workbooks.Open("salaries.xlsx", Password: "secret");
+wb.Save();                                         // still encrypted
+
+wb.SaveAs("copy.xlsx", Password: "another");       // a new password
+wb.Password = "";                                  // no password from the next save on
+```
+
+Files are encrypted with AES-256, as in current versions of Excel. A missing or wrong password throws an
+`UnauthorizedAccessException`. There is no way to recover a lost password.
+
 ## Good to know
 
 - **Formulas are calculated by Excel.** The library stores them and Excel calculates them when it opens the file.
@@ -111,7 +124,8 @@ app.MapGet("/report", () =>
 - **`Formula2` spills.** Use it for `FILTER`, `UNIQUE`, `SORT` and similar functions of Excel 2021 and 365.
 - **`AutoFit` is approximate.** Text is measured without fonts, and formulas that Excel has not calculated yet are
   skipped.
-- **Protection is not encryption.** `Protect` prevents accidental changes, and this library ignores it.
+- **Protection is not encryption.** `Protect` prevents accidental changes, and this library ignores it. To encrypt a
+  file, save it with a password.
 - **Text stays text.** `Value = "123"` stores text, while VBA would convert it to a number. As in VBA, text that
   starts with `=` becomes a formula; put an apostrophe in front of untrusted text to prevent that. Lists and data
   tables are safe: their text is never a formula.
@@ -121,12 +135,13 @@ app.MapGet("/report", () =>
 
 ## Supported files
 
-`.xlsx`, `.xlsm`, `.xltx` and `.xltm`, on .NET 8 and later. Encrypted files, `.xls`, `.xlsb` and "Strict Open XML"
+`.xlsx`, `.xlsm`, `.xltx` and `.xltm`, on .NET 8 and later. Files with a password can be opened and
+saved. `.xls`, `.xlsb` and "Strict Open XML"
 are not supported.
 
 ## Features
 
-- Workbooks: `Add`, `Open`, `Save`, `SaveAs`, `SaveCopyAs`, `Close`, from paths and streams
+- Workbooks: `Add`, `Open`, `Save`, `SaveAs`, `SaveCopyAs`, `Close`, from paths and streams, with or without a `Password`
 - Worksheets: `Add`, `Copy`, `Move`, `Delete`, `Name`, `Visible`, `UsedRange`
 - Ranges: `Offset`, `Resize`, `End`, `CurrentRegion`, `Union`, `Intersect`, `EntireRow`, `EntireColumn`
 - Data: `Value`, `Value2`, `Text`, `Characters`, `Copy`, `Cut`, `PasteSpecial`, `Insert`, `Delete`, `Find`, `Replace`, `Sort`,
