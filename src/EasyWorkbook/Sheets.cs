@@ -138,6 +138,11 @@ public sealed class Sheets : VbaNamedCollection<Worksheet>
             throw new InvalidOperationException("A workbook must contain at least one visible worksheet.");
         }
 
+        if (_workbook.HasVBProject && sheet.CodeName.Length > 0)
+        {
+            _workbook.VBProject.RemoveDocument(sheet.CodeName);
+        }
+
         Storage.WorkbookReferences.DeleteSheet(_workbook, sheet.Name);
         _items.Remove(sheet);
         ChangeTabs(sheet.Element.Remove);
