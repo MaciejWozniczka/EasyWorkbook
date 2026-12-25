@@ -242,7 +242,7 @@ internal static class WorkbookReferences
 
     private static void MoveDrawings(WorksheetPart part, StructuralEdit edit)
     {
-        foreach (var anchor in part.DrawingsPart?.WorksheetDrawing?.ChildElements.ToList() ?? [])
+        foreach (var anchor in ShapeAnchor.In(part))
         {
             var isFixed = anchor is Xdr.TwoCellAnchor { EditAs.Value: var editAs } && editAs == Xdr.EditAsValues.Absolute;
             if (isFixed || anchor.GetFirstChild<Xdr.FromMarker>() is not { } from)

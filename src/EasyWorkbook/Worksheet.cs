@@ -129,6 +129,9 @@ public sealed partial class Worksheet
     /// <summary>Pictures, charts and other drawings.</summary>
     public Shapes Shapes => new(this);
 
+    /// <summary>Charts.</summary>
+    public ChartObjects ChartObjects => new(this);
+
     /// <summary>Tables.</summary>
     public ListObjects ListObjects => new(this);
 

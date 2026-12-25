@@ -2,6 +2,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using EasyWorkbook.Storage;
 using A = DocumentFormat.OpenXml.Drawing;
+using C = DocumentFormat.OpenXml.Drawing.Charts;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 using Xdr = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 
@@ -14,8 +15,8 @@ public sealed class Shapes : VbaNamedCollection<Shape>
 
     internal Shapes(Worksheet sheet) => _sheet = sheet;
 
-    private protected override IReadOnlyList<Shape> Items => (_sheet.Part.DrawingsPart?.WorksheetDrawing?.Elements<OpenXmlCompositeElement>() ?? [])
-        .Where(anchor => anchor.Descendants<Xdr.NonVisualDrawingProperties>().Any())
+    private protected override IReadOnlyList<Shape> Items => ShapeAnchor.In(_sheet.Part)
+        .Where(anchor => anchor.Parent is not AlternateContentFallback && anchor.Descendants<Xdr.NonVisualDrawingProperties>().Any())
         .Select(anchor => new Shape(_sheet, anchor))
         .ToList();
 
@@ -64,6 +65,19 @@ public sealed class Shapes : VbaNamedCollection<Shape>
                 new A.Transform2D(new A.Offset { X = 0, Y = 0 }, new A.Extents { Cx = 0, Cy = 0 }),
                 new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }));
         return Add(picture, new ShapeBounds(Left, Top, width, height), XlPlacement.xlMove);
+    }
+
+    /// <summary>Adds a chart. Fill it with <see cref="Chart.SetSourceData"/>.</summary>
+    /// <param name="XlChartType">Type of the chart.</param>
+    /// <param name="Left">Distance in points from the left edge of the sheet.</param>
+    /// <param name="Top">Distance in points from the top edge of the sheet.</param>
+    /// <param name="Width">Width in points.</param>
+    /// <param name="Height">Height in points.</param>
+    public Shape AddChart2(XlChartType XlChartType, double Left, double Top, double Width = 360, double Height = 216)
+    {
+        var chart = _sheet.ChartObjects.Add(Left, Top, Width, Height).Chart;
+        chart.ChartType = XlChartType;
+        return chart.Shape;
     }
 
     internal DrawingsPart DrawingsPart
@@ -135,6 +149,13 @@ public sealed class Shape
         _ => MsoShapeType.msoAutoShape,
     };
 
+    /// <summary>True when the drawing is a chart.</summary>
+    public bool HasChart => ChartPart is not null;
+
+    /// <summary>The chart.</summary>
+    /// <exception cref="InvalidOperationException">The drawing is not a chart.</exception>
+    public Chart Chart => new(this, ChartPart ?? throw new InvalidOperationException($"'{Name}' is not a chart."));
+
     /// <summary>Description read by screen readers.</summary>
     public string AlternativeText
     {
@@ -201,6 +222,12 @@ public sealed class Shape
     internal OpenXmlElement Content => _anchor.ChildElements.First(item => item is Xdr.Picture or Xdr.GraphicFrame or Xdr.GroupShape or Xdr.Shape
         || item.Descendants<Xdr.NonVisualDrawingProperties>().Any());
 
+    internal Worksheet Worksheet => _sheet;
+
+    private ChartPart? ChartPart => (Content as Xdr.GraphicFrame)?.Descendants<C.ChartReference>().FirstOrDefault()?.Id?.Value is { } id
+        ? _sheet.Part.DrawingsPart!.GetPartById(id) as ChartPart
+        : null;
+
     private Xdr.NonVisualDrawingProperties Properties => _anchor.Descendants<Xdr.NonVisualDrawingProperties>().First();
 
     private ShapeBounds Bounds => ShapeAnchor.Read(_sheet, _anchor);
@@ -210,7 +237,7 @@ public sealed class Shape
     {
         var part = _sheet.Part.DrawingsPart!;
         var ids = RelationshipIds(_anchor);
-        _anchor.Remove();
+        (_anchor.Ancestors<AlternateContent>().FirstOrDefault() ?? _anchor).Remove();
         ids.ExceptWith(RelationshipIds(part.WorksheetDrawing!));
         foreach (var pair in part.Parts.Where(pair => ids.Contains(pair.RelationshipId)).ToList())
         {

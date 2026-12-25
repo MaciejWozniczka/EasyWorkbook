@@ -1,3 +1,5 @@
+using DocumentFormat.OpenXml;
+
 namespace EasyWorkbook.Tests;
 
 public class ShapeTests : SheetTest
@@ -63,6 +65,23 @@ public class ShapeTests : SheetTest
     {
         Assert.Throws<InvalidDataException>(() => Ws.Shapes.AddPicture(new MemoryStream([1, 2, 3]), 0, 0));
         Assert.Throws<InvalidDataException>(() => Ws.Shapes.AddPicture(new MemoryStream(Pixel[..12]), 0, 0));
+    }
+
+    [Fact]
+    public void Drawing_wrapped_for_older_versions_is_found()
+    {
+        AddPicture(10, 10).Name = "Object";
+        var drawing = Ws.Part.DrawingsPart!.WorksheetDrawing!;
+        var anchor = drawing.FirstChild!;
+        anchor.Remove();
+        drawing.Append(new AlternateContent(new AlternateContentChoice(anchor) { Requires = "a14" }, new AlternateContentFallback()));
+
+        var shape = Ws.Shapes["Object"];
+        Ws.Rows[1].Insert();
+        Assert.Equal(15, shape.Top, 3);
+        shape.Delete();
+
+        Assert.False(drawing.HasChildren);
     }
 
     private Shape AddPicture(double? width, double? height) =>
