@@ -18,6 +18,12 @@ internal sealed class Cell
 
     public string? ValueMetadata { get; set; }
 
+    /// <summary>True for a result put here by a spilling formula in another cell.</summary>
+    public bool IsSpillResult { get; set; }
+
+    /// <summary>True when results of the formula spill to other cells.</summary>
+    public bool IsSpilling => CellMetadata is not null && Formula?.ArrayReference is not null;
+
     public bool IsEmpty => Value is null && Formula is null;
 
     /// <summary>The value with rich text reduced to plain text.</summary>
@@ -31,6 +37,7 @@ internal sealed class Cell
         Formula = formula;
         CellMetadata = null;
         ValueMetadata = null;
+        IsSpillResult = false;
     }
 }
 

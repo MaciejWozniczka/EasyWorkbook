@@ -3,15 +3,12 @@ using System.Text.RegularExpressions;
 namespace EasyWorkbook.Formulas;
 
 /// <summary>
-/// Functions added after Excel 2007 are stored in files with an <c>_xlfn.</c> prefix that users never see. Names
-/// defined by LET and LAMBDA have the prefix <c>_xlpm.</c>.
+/// Functions added after Excel 2007 are stored in files with an <c>_xlfn.</c> prefix that users never see.
 /// </summary>
 internal static partial class FutureFunctions
 {
     private const string Prefix = "_xlfn.";
     private const string WorksheetPrefix = "_xlfn._xlws.";
-
-    private const string ParameterPrefix = "_xlpm.";
 
     /// <summary>Pattern of a single cell, with or without a sheet.</summary>
     private const string Cell = @"(?:(?:'(?:[^']|'')*'|[\p{L}\p{N}_.]+)!)?\$?[A-Za-z]{1,3}\$?[0-9]{1,7}";
@@ -40,9 +37,11 @@ internal static partial class FutureFunctions
         "WEIBULL.DIST", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR", "Z.TEST",
     };
 
+    public static bool Contains(string name) => Names.Contains(name) || WorksheetNames.Contains(name);
+
     public static string AddPrefixes(string formula)
     {
-        var text = AddParameterPrefixes(formula);
+        var text = LambdaParameters.AddPrefixes(formula);
         return Token().Replace(text, match =>
         {
             if (match.Groups["spill"].Success)
@@ -70,69 +69,24 @@ internal static partial class FutureFunctions
         }
 
         var visible = StoredPrefix().Replace(formula, match => match.Groups["spill"].Success ? match.Groups["spill"].Value + "#"
+            : match.Groups["optional"].Success ? $"[{match.Groups["optional"].Value}]"
             : match.Groups["prefix"].Success ? string.Empty
             : match.Value);
         return AddPrefixes(visible) == formula ? visible : formula;
     }
 
-    private static string AddParameterPrefixes(string formula)
-    {
-        if (!formula.Contains("LET(", StringComparison.OrdinalIgnoreCase) && !formula.Contains("LAMBDA(", StringComparison.OrdinalIgnoreCase))
-        {
-            return formula;
-        }
-
-        var tokens = Token().Matches(formula).Where(match => !match.Groups["other"].Success).ToList();
-        var parameters = new SortedSet<int>();
-        var open = new Stack<(int Token, List<int> Arguments)>();
-        for (var index = 0; index < tokens.Count; index++)
-        {
-            switch (tokens[index].Value)
-            {
-                case "(" or "{":
-                    open.Push((index, [index + 1]));
-                    break;
-                case "," when open.Count > 0:
-                    open.Peek().Arguments.Add(index + 1);
-                    break;
-                case ")" or "}" when open.Count > 0:
-                    var (start, arguments) = open.Pop();
-                    var function = start > 0 && tokens[start].Value == "(" ? tokens[start - 1].Value.ToUpperInvariant() : null;
-                    if (function is "LET" or "LAMBDA")
-                    {
-                        // All arguments but the last one define names; in LET every other one is a value.
-                        var names = arguments.SkipLast(1)
-                            .Where((_, position) => function == "LAMBDA" || position % 2 == 0)
-                            .Select(argument => tokens[argument].Value)
-                            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        parameters.UnionWith(Enumerable.Range(start, index - start)
-                            .Where(item => tokens[item].Groups["name"].Success && names.Contains(tokens[item].Value))
-                            .Select(item => tokens[item].Index));
-                    }
-
-                    break;
-            }
-        }
-
-        foreach (var position in parameters.Reverse())
-        {
-            formula = formula.Insert(position, ParameterPrefix);
-        }
-
-        return formula;
-    }
-
     /// <summary>Names, brackets and commas. Text in quotes, sheet names and structured references are one token each.</summary>
     [GeneratedRegex(
         @"(?<![\p{L}\p{N}_.])(?<spill>" + Cell + @")\#"
+        + @"|(?<optional>\[[\p{L}_][\p{L}\p{N}_.]*\])"
         + @"|(?<other>""(?:[^""]|"""")*""|'(?:[^']|'')*'|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\])"
         + @"|(?<![\p{L}\p{N}_.])(?<name>[\p{L}_][\p{L}\p{N}_.]*)"
         + @"|[(),{}]",
         RegexOptions.CultureInvariant)]
-    private static partial Regex Token();
+    public static partial Regex Token();
 
     [GeneratedRegex(
-        @"""(?:[^""]|"""")*""|_xlfn\.ANCHORARRAY\((?<spill>" + Cell + @")\)|(?<prefix>_xlfn\.(?:_xlws\.)?|_xlpm\.)",
+        @"""(?:[^""]|"""")*""|_xlfn\.ANCHORARRAY\((?<spill>" + Cell + @")\)|_xlop\.(?<optional>[\p{L}\p{N}_.]+)|(?<prefix>_xlfn\.(?:_xlws\.)?|_xlpm\.)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StoredPrefix();
 }

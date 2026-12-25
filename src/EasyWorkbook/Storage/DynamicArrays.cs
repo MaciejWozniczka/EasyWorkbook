@@ -49,26 +49,69 @@ internal static class DynamicArrays
     /// <summary>Replaces links to the metadata of another workbook, which would point to unrelated records.</summary>
     public static void Import(Cell cell, WorkbookPart workbook)
     {
-        cell.CellMetadata = cell is { CellMetadata: not null, Formula.ArrayReference: not null } ? Register(workbook) : null;
+        cell.CellMetadata = cell.IsSpilling ? Register(workbook) : null;
         cell.ValueMetadata = null;
     }
 
-    /// <summary>Removes results that the formula put in other cells. Left there, they would block the next results.</summary>
-    public static void ClearSpill(SheetData data, int row, int column, Cell cell)
+    /// <summary>Removes results that the formula put in other cells.</summary>
+    public static void ClearSpill(SheetData data, Cell cell)
     {
-        if (cell is not { CellMetadata: not null, Formula.ArrayReference: { } reference })
+        if (cell.IsSpilling)
         {
-            return;
-        }
-
-        foreach (var (otherRow, otherColumn, other) in data.CellsIn(A1.Parse(reference)))
-        {
-            if ((otherRow, otherColumn) != (row, column))
+            foreach (var result in ResultsOf(data, cell).Where(item => item.IsSpillResult))
             {
-                other.SetContent(null, null);
+                result.SetContent(null, null);
             }
         }
     }
+
+    /// <summary>Tells results of formulas from constants, which look the same in a file.</summary>
+    public static void MarkSpills(SheetData data)
+    {
+        foreach (var anchor in Anchors(data))
+        {
+            foreach (var result in ResultsOf(data, anchor).Where(item => item.Formula is null))
+            {
+                result.IsSpillResult = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Forgets results that no longer belong to a formula, and spills that other contents got in the way of. Otherwise
+    /// Excel would treat old results as constants, or constants as results.
+    /// </summary>
+    public static void RemoveBrokenSpills(SheetData data)
+    {
+        var valid = new HashSet<Cell>();
+        foreach (var anchor in Anchors(data))
+        {
+            var results = ResultsOf(data, anchor).ToList();
+            if (results.TrueForAll(item => item.IsSpillResult || item.IsEmpty))
+            {
+                valid.UnionWith(results);
+            }
+            else
+            {
+                var start = A1.Parse(anchor.Formula!.ArrayReference!);
+                anchor.Formula = anchor.Formula with { ArrayReference = A1.CellName(start.Top, start.Left) };
+            }
+        }
+
+        foreach (var (_, _, cell) in data.CellsIn(CellArea.Sheet))
+        {
+            if (cell.IsSpillResult && !valid.Contains(cell))
+            {
+                cell.SetContent(null, null);
+            }
+        }
+    }
+
+    private static List<Cell> Anchors(SheetData data) =>
+        data.CellsIn(CellArea.Sheet).Select(item => item.Cell).Where(cell => cell.IsSpilling).ToList();
+
+    private static IEnumerable<Cell> ResultsOf(SheetData data, Cell anchor) =>
+        data.CellsIn(A1.Parse(anchor.Formula!.ArrayReference!)).Select(item => item.Cell).Where(cell => cell != anchor);
 
     /// <summary>Returns the position of the item, counting from 1.</summary>
     private static uint FindOrAppend<T>(OpenXmlCompositeElement parent, Func<T, bool> isMatch, Func<T> create)

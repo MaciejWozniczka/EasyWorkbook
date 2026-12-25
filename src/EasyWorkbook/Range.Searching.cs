@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using EasyWorkbook.Addressing;
+using EasyWorkbook.Formulas;
 using EasyWorkbook.Storage;
 
 namespace EasyWorkbook;
@@ -62,9 +63,23 @@ public sealed partial class Range
             var result = pattern.Replace(text, _ => replacement);
             var isNumber = cell.Value is double && cell.Formula is null
                 && double.TryParse(result, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
-            new Range(Worksheet, [CellArea.Cell(row, column)]).Value = isNumber
-                ? double.Parse(result, NumberStyles.Float, CultureInfo.InvariantCulture)
-                : result.Length == 0 ? null : result;
+            if (cell.Formula is { } formula && result is ['=', _, ..])
+            {
+                FormulaText.Check(result[1..]);
+                cell.Value = null;
+                cell.Formula = formula with { Text = result[1..] };
+            }
+            else
+            {
+                // Text stays text, even when it looks like a formula now.
+                object? value = isNumber ? double.Parse(result, NumberStyles.Float, CultureInfo.InvariantCulture) : result.Length == 0 ? null : result;
+                WriteConstant(row, column, value, isText: value is string && LooksLikeFormula(result));
+            }
+        }
+
+        if (isFound)
+        {
+            Worksheet.Workbook.MarkChanged();
         }
 
         return isFound;

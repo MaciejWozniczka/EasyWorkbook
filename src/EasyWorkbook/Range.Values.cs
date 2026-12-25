@@ -82,9 +82,9 @@ public sealed partial class Range
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(value);
             RequireSingleArea();
-            ClearContents();
             var text = value.TrimStart('=');
             FormulaText.Check(text);
+            ClearContents();
             Worksheet.CellAt(Row, Column).SetContent(null, new CellFormula(text, FirstArea.ToString()));
             Worksheet.Workbook.MarkChanged();
         }
@@ -113,7 +113,7 @@ public sealed partial class Range
         {
             foreach (var (row, column, cell) in Worksheet.Data.CellsIn(area).ToList())
             {
-                DynamicArrays.ClearSpill(Worksheet.Data, row, column, cell);
+                DynamicArrays.ClearSpill(Worksheet.Data, cell);
                 cell.SetContent(null, null);
                 if (cell.Style == 0)
                 {
@@ -256,6 +256,8 @@ public sealed partial class Range
             : cell.PlainValue;
     }
 
+    private static bool LooksLikeFormula(string text) => text is ['=' or '\'', ..];
+
     /// <summary>
     /// Writes a constant; <paramref name="isText"/> marks text that Excel would take for a formula when the cell is edited.
     /// </summary>
@@ -284,7 +286,7 @@ public sealed partial class Range
         }
 
         var cell = Worksheet.CellAt(row, column);
-        DynamicArrays.ClearSpill(Worksheet.Data, row, column, cell);
+        DynamicArrays.ClearSpill(Worksheet.Data, cell);
         cell.SetContent(value, formula);
         return cell;
     }

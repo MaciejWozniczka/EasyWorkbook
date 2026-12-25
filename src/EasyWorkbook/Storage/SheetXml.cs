@@ -54,11 +54,13 @@ internal static class SheetXml
             writer.WriteEndElement();
         }
 
+        DynamicArrays.MarkSpills(data);
         return (new S.Worksheet(frame.ToString()), data);
     }
 
     public static void Save(WorksheetPart part, S.Worksheet frame, SheetData data, SharedStringWriter strings)
     {
+        DynamicArrays.RemoveBrokenSpills(data);
         using var reader = XmlReader.Create(new StringReader(frame.OuterXml), Xml.ReaderSettings);
         using var stream = part.GetStream(FileMode.Create, FileAccess.Write);
         using var writer = XmlWriter.Create(stream, Xml.WriterSettings);

@@ -16,6 +16,7 @@ internal sealed class RecordType
             .Where(property => property.GetIndexParameters().Length == 0
                 && property.GetMethod is { IsPublic: true }
                 && property.GetCustomAttribute<BrowsableAttribute>() is not { Browsable: false })
+            .DistinctBy(property => property.Name)
             .ToArray();
         if (_properties.Length == 0)
         {
@@ -53,7 +54,7 @@ internal sealed class RecordType
 
         var parameters = Array.ConvertAll(
             constructor?.GetParameters() ?? [],
-            parameter => (parameter.ParameterType, Column: ColumnOf(parameter.Name!), Default: parameter.HasDefaultValue ? parameter.DefaultValue : null));
+            parameter => (parameter.ParameterType, Column: ColumnOf(parameter.Name!), Default: DefaultOf(parameter)));
         var names = (constructor?.GetParameters() ?? []).Select(parameter => parameter.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var setters = _properties
             .Where(property => property.SetMethod is { IsPublic: true } && !names.Contains(property.Name))
@@ -70,7 +71,7 @@ internal sealed class RecordType
         {
             var arguments = Array.ConvertAll(parameters, parameter => parameter.Column >= 0
                 ? convert(row, parameter.Column, parameter.ParameterType)
-                : parameter.Default ?? (parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null));
+                : parameter.Default);
             var item = constructor is null ? Activator.CreateInstance(_type)! : constructor.Invoke(BindingFlags.DoNotWrapExceptions, null, arguments, null);
             foreach (var (property, column) in setters)
             {
@@ -85,6 +86,18 @@ internal sealed class RecordType
             var property = Array.Find(_properties, item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
             return columns.TryGetValue(WithoutSpaces(property is null ? name : HeaderOf(property)), out var column) ? column : -1;
         }
+    }
+
+    private static object? DefaultOf(ParameterInfo parameter)
+    {
+        var type = parameter.ParameterType;
+        if (parameter is not { HasDefaultValue: true, DefaultValue: { } value })
+        {
+            return type.IsValueType ? Activator.CreateInstance(type) : null;
+        }
+
+        // Reflection gives the default of a nullable enumeration as a number.
+        return Nullable.GetUnderlyingType(type) is { IsEnum: true } enumeration ? Enum.ToObject(enumeration, value) : value;
     }
 
     private static string HeaderOf(PropertyInfo property) =>

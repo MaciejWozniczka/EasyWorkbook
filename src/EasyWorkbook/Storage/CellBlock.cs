@@ -64,13 +64,17 @@ internal sealed class CellBlock
 
             switch (type)
             {
-                case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas:
+                case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas when !source.IsSpillResult:
                     cell.SetContent(source.Value, ShiftFormula(source.Formula, row, column, _area.Top + sourceRow, _area.Left + sourceColumn));
                     if (cell.Formula is not null)
                     {
                         cell.Value = null;
                         cell.CellMetadata = source.CellMetadata;
                         DynamicArrays.Import(cell, target.Workbook.Part);
+                        if (cell.IsSpilling)
+                        {
+                            cell.Formula = cell.Formula with { ArrayReference = A1.CellName(row, column) };
+                        }
                     }
 
                     break;
@@ -81,20 +85,6 @@ internal sealed class CellBlock
                             $"The formula in {_source.Name}!{A1.CellName(_area.Top + sourceRow, _area.Left + sourceColumn)} has no result yet, so its value cannot be pasted."), null);
                     break;
             }
-        }
-
-        if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas)
-        {
-            ClearSpills(target, area);
-        }
-    }
-
-    /// <summary>Results of the source would block those of the pasted formulas.</summary>
-    private static void ClearSpills(Worksheet target, CellArea area)
-    {
-        foreach (var (row, column, cell) in target.Data.CellsIn(area))
-        {
-            DynamicArrays.ClearSpill(target.Data, row, column, cell);
         }
     }
 

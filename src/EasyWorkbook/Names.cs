@@ -37,6 +37,7 @@ public sealed partial class Names : VbaNamedCollection<Name>
             throw new ArgumentException($"'{Name}' is not a valid name.");
         }
 
+        var text = TextOf(RefersTo);
         Find(Name)?.Delete();
         var element = new S.DefinedName
         {
@@ -45,9 +46,7 @@ public sealed partial class Names : VbaNamedCollection<Name>
             Hidden = Visible ? null : true,
         };
         (_workbook.Document.DefinedNames ??= new S.DefinedNames()).Append(element);
-        var name = new Name(_workbook, element);
-        name.SetTarget(RefersTo);
-        return name;
+        return new Name(_workbook, element) { RefersTo = "=" + text };
     }
 
     /// <summary>Copies a name of another sheet to this sheet.</summary>
@@ -57,6 +56,23 @@ public sealed partial class Names : VbaNamedCollection<Name>
         element.LocalSheetId = Position;
         element.Text = text;
         (_workbook.Document.DefinedNames ??= new S.DefinedNames()).Append(element);
+    }
+
+    /// <summary>Text stored in the file, checked before anything is changed.</summary>
+    internal static string TextOf(object target)
+    {
+        switch (target)
+        {
+            case Range range:
+                return range.QualifiedAddress;
+            case string { Length: > 1 } text when text[0] == '=':
+                FormulaText.Check(text[1..]);
+                return text[1..];
+            case string { Length: > 0 } text:
+                return text;
+            default:
+                throw new ArgumentException("A name must refer to a formula or a range.");
+        }
     }
 
     private protected override string NameOf(Name item) =>
@@ -86,7 +102,11 @@ public sealed class Name
     public string RefersTo
     {
         get => "=" + Element.Text;
-        set => SetTarget(value);
+        set
+        {
+            Element.Text = Names.TextOf(value);
+            _workbook.MarkChanged();
+        }
     }
 
     /// <summary>The range behind the name.</summary>
@@ -117,23 +137,6 @@ public sealed class Name
             container.Remove();
         }
 
-        _workbook.MarkChanged();
-    }
-
-    internal void SetTarget(object target)
-    {
-        if (target is string { Length: > 1 } formula && formula[0] == '=')
-        {
-            FormulaText.Check(formula[1..]);
-        }
-
-        Element.Text = target switch
-        {
-            Range range => range.QualifiedAddress,
-            string { Length: > 1 } text when text[0] == '=' => text[1..],
-            string { Length: > 0 } text => text,
-            _ => throw new ArgumentException("A name must refer to a formula or a range."),
-        };
         _workbook.MarkChanged();
     }
 

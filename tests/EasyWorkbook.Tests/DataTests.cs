@@ -161,18 +161,74 @@ public class DataTests : SheetTest
     }
 
     [Fact]
-    public void Old_results_of_a_spilling_formula_do_not_block_new_ones()
+    public void Old_results_of_a_spilling_formula_do_not_stay_as_constants()
+    {
+        var sheet = OpenWithSpill();
+        Assert.Equal(7d, sheet.Range["C2"].Value);
+
+        sheet.Range["C1:C3"].Copy(sheet.Range["E1"]);
+        Assert.Null(sheet.Range["E2"].Value);
+
+        sheet.Range["H1"].Value = 5;
+        sheet.Range["H1"].Copy(sheet.Range["C1"]);
+        var saved = sheet.Workbook.Reopen().Worksheets[1];
+        Assert.Equal(5d, saved.Range["C1"].Value);
+        Assert.Null(saved.Range["C3"].Value);
+        Assert.Equal("=UNIQUE(C1:C3)", saved.Range["E1"].Formula2);
+    }
+
+    [Fact]
+    public void Constants_near_a_spilling_formula_are_kept()
+    {
+        var sheet = OpenWithSpill();
+        sheet.Range["E2:E3"].Value = "mine";
+        sheet.Range["C1"].Copy(sheet.Range["E1"]);
+        sheet.Range["C3"].Value = 30;
+        Assert.Equal("C1", sheet.Workbook.Reopen().Worksheets[1].Data.Find(1, 3)!.Formula!.ArrayReference);
+
+        sheet.Range["C1"].Value = 10;
+        var saved = sheet.Workbook.Reopen().Worksheets[1];
+        Assert.Equal(30d, saved.Range["C3"].Value);
+        Assert.Null(saved.Range["C2"].Value);
+        Assert.Equal("mine", saved.Range["E3"].Value);
+    }
+
+    [Fact]
+    public void Replace_keeps_the_kind_of_a_formula_and_never_creates_one_from_text()
     {
         Ws.Range["C1"].Formula2 = "=UNIQUE(A1:A3)";
-        var cell = Ws.Data.Find(1, 3)!;
-        cell.Formula = cell.Formula! with { ArrayReference = "C1:C3" };
-        Ws.Range["C2:C3"].Value = 7;
+        Ws.Range["D1"].CopyFromCollection(new[] { "=old+", "=A3" });
 
-        Ws.Range["C1:C3"].Copy(Ws.Range["E1"]);
-        Assert.Null(Ws.Range["E2"].Value);
+        Ws.UsedRange.Replace("A3", "A9");
+        Ws.UsedRange.Replace("old", "new");
 
-        Ws.Range["C1"].Value = "x";
-        Assert.Null(Ws.Range["C3"].Value);
+        var sheet = Wb.Reopen().Worksheets[1];
+        Assert.True(sheet.Data.Find(1, 3)!.IsSpilling);
+        Assert.Equal("=UNIQUE(A1:A9)", sheet.Range["C1"].Formula);
+        Assert.False(sheet.Range["D1:D2"].HasFormula);
+        Assert.Equal(["=new+", "=A9"], sheet.Range["D1:D2"].ToCollection<string>());
+    }
+
+    [Fact]
+    public void Rejected_formulas_change_nothing()
+    {
+        Ws.Range["A1:A2"].Value = 1;
+        Wb.Names.Add("Rate", "=2");
+
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1:A2"].FormulaArray = "=SUM(1;2)");
+        Assert.Throws<ArgumentException>(() => Wb.Names.Add("Rate", "=1+"));
+
+        Assert.Equal(1d, Ws.Range["A2"].Value);
+        Assert.Equal("=2", Wb.Names["Rate"].RefersTo);
+    }
+
+    [Fact]
+    public void Unusual_types_are_supported()
+    {
+        Ws.Range["A1:A2"].Value = new object[,] { { "Id" }, { 1 } };
+
+        Assert.Equal(new WithDefault(1), Ws.Range["A1:A2"].ToCollection<WithDefault>().Single());
+        Assert.Equal("$D$1:$D$2", Ws.Range["D1"].CopyFromCollection(new[] { new Derived { X = "a" } }).Address);
     }
 
     [Fact]
@@ -185,6 +241,30 @@ public class DataTests : SheetTest
 
         Assert.Equal(constants.Select(type => type.FullName).Order(), listed.Order());
         Assert.Equal(constants.Sum(type => type.GetEnumNames().Length), constants.SelectMany(type => type.GetEnumNames()).Distinct().Count());
+    }
+
+    /// <summary>Opens a file as Excel would save it, with C1 spilling to C1:C3.</summary>
+    private Worksheet OpenWithSpill()
+    {
+        Ws.Range["C1"].Formula2 = "=UNIQUE(A1:A3)";
+        Ws.Range["C2:C3"].Value = 7;
+        var cell = Ws.Data.Find(1, 3)!;
+        cell.Formula = cell.Formula! with { ArrayReference = "C1:C3" };
+        cell.Value = 7d;
+        Storage.DynamicArrays.MarkSpills(Ws.Data);
+        return Wb.Reopen().Worksheets[1];
+    }
+
+    private sealed record WithDefault(int Id, Status? Status = Status.Paid);
+
+    private class Base
+    {
+        public object? X { get; set; }
+    }
+
+    private sealed class Derived : Base
+    {
+        public new string? X { get; set; }
     }
 
     private sealed record Order(

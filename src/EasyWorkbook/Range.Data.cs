@@ -137,7 +137,7 @@ public sealed partial class Range
             for (var index = 0; index < values.Length; index++)
             {
                 // Data often comes from outside, so its text must never become a formula.
-                WriteConstant(row, Column + index, values[index], isText: values[index] is string { Length: > 0 } text && text[0] is '=' or '\'');
+                WriteConstant(row, Column + index, values[index], isText: values[index] is string text && LooksLikeFormula(text));
             }
 
             right = Math.Max(right, line.Right);
