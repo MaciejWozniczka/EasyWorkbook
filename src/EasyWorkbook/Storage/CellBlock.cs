@@ -69,6 +69,8 @@ internal sealed class CellBlock
                     if (cell.Formula is not null)
                     {
                         cell.Value = null;
+                        cell.CellMetadata = source.CellMetadata;
+                        DynamicArrays.Import(cell, target.Workbook.Part);
                     }
 
                     break;
@@ -80,6 +82,20 @@ internal sealed class CellBlock
                     break;
             }
         }
+
+        if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas)
+        {
+            ClearSpills(target, area);
+        }
+    }
+
+    /// <summary>Results of the source would block those of the pasted formulas.</summary>
+    private static void ClearSpills(Worksheet target, CellArea area)
+    {
+        foreach (var (row, column, cell) in target.Data.CellsIn(area))
+        {
+            DynamicArrays.ClearSpill(target.Data, row, column, cell);
+        }
     }
 
     private static CellFormula? ShiftFormula(CellFormula? formula, int row, int column, int fromRow, int fromColumn)
@@ -89,10 +105,7 @@ internal sealed class CellBlock
             return null;
         }
 
-        var (rows, columns) = (row - fromRow, column - fromColumn);
-        return new CellFormula(
-            FormulaText.Shift(formula.Text, rows, columns),
-            formula.ArrayReference is null ? null : A1.Parse(formula.ArrayReference).Offset(rows, columns).ToString());
+        return formula.Offset(row - fromRow, column - fromColumn);
     }
 
     private static void Clear(Worksheet target, CellArea area, XlPasteType type)

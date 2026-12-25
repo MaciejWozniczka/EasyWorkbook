@@ -174,6 +174,11 @@ internal static class SheetCopier
             }
 
             copy.Style = style;
+            if (source.Workbook != target)
+            {
+                DynamicArrays.Import(copy, target.Part);
+            }
+
             data.Set(row, column, copy);
         }
 

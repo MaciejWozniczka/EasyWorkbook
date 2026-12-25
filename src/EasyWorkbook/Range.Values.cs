@@ -45,6 +45,28 @@ public sealed partial class Range
             : (text, row, column) => FormulaText.Shift(text, row - Row, column - Column));
     }
 
+    /// <summary>
+    /// Same as <see cref="Formula"/>, but results with many values, for example of FILTER or UNIQUE, spill to the cells
+    /// below and to the right. Requires Excel 2021 or 365. With <see cref="Formula"/>, only one value is shown.
+    /// </summary>
+    public object? Formula2
+    {
+        get => Formula;
+        set
+        {
+            Formula = value;
+            var metadata = DynamicArrays.Register(Worksheet.Workbook.Part);
+            foreach (var (row, column, cell) in CellAreas.SelectMany(Worksheet.Data.CellsIn))
+            {
+                if (cell.Formula is { } formula)
+                {
+                    cell.Formula = formula with { ArrayReference = A1.CellName(row, column) };
+                    cell.CellMetadata = metadata;
+                }
+            }
+        }
+    }
+
     /// <summary>Formula in R1C1 notation, as produced by the macro recorder.</summary>
     public object? FormulaR1C1
     {
@@ -91,6 +113,7 @@ public sealed partial class Range
         {
             foreach (var (row, column, cell) in Worksheet.Data.CellsIn(area).ToList())
             {
+                DynamicArrays.ClearSpill(Worksheet.Data, row, column, cell);
                 cell.SetContent(null, null);
                 if (cell.Style == 0)
                 {
@@ -187,7 +210,8 @@ public sealed partial class Range
                     }
                     else
                     {
-                        WriteConstant(row, column, item);
+                        var isText = item is string { Length: > 0 } quoted && quoted[0] == '\'';
+                        WriteConstant(row, column, isText ? ((string)item!)[1..] : item, isText);
                     }
                 }
             }
@@ -232,17 +256,19 @@ public sealed partial class Range
             : cell.PlainValue;
     }
 
-    private void WriteConstant(int row, int column, object? value)
+    /// <summary>
+    /// Writes a constant; <paramref name="isText"/> marks text that Excel would take for a formula when the cell is edited.
+    /// </summary>
+    private void WriteConstant(int row, int column, object? value, bool isText)
     {
         var styles = Worksheet.Workbook.StyleRegistry;
-        var isForcedText = value is string { Length: > 0 } quoted && quoted[0] == '\'';
-        var cell = WriteCell(row, column, isForcedText ? ((string)value!)[1..] : ToCellValue(value), null);
+        var cell = WriteCell(row, column, ToCellValue(value), null);
         if (cell is null)
         {
             return;
         }
 
-        cell.Style = styles.WithTextPrefix(cell.Style, isForcedText);
+        cell.Style = styles.WithTextPrefix(cell.Style, isText);
         if (DateFormatFor(value) is { } format && styles.NumberFormat(cell.Style) == NumberFormats.General)
         {
             cell.Style = styles.WithNumberFormat(cell.Style, format);
@@ -258,6 +284,7 @@ public sealed partial class Range
         }
 
         var cell = Worksheet.CellAt(row, column);
+        DynamicArrays.ClearSpill(Worksheet.Data, row, column, cell);
         cell.SetContent(value, formula);
         return cell;
     }
@@ -282,8 +309,10 @@ public sealed partial class Range
                     : throw new ArgumentException($"A cell can hold at most {MaxTextLength} characters.");
             case bool or XlCVError:
                 return value;
-            case char character:
-                return character.ToString();
+            case char or Guid or Enum:
+                return value.ToString();
+            case DateTimeOffset moment:
+                return Worksheet.Workbook.ToSerial(moment.DateTime);
             case DateTime date:
                 return Worksheet.Workbook.ToSerial(date);
             case DateOnly date:
@@ -298,13 +327,15 @@ public sealed partial class Range
                     ? number
                     : throw new ArgumentException("A cell cannot hold NaN or infinity.");
             default:
-                throw new ArgumentException($"A cell cannot hold a value of type {value.GetType()}.");
+                throw new ArgumentException($"A cell cannot hold a value of type {value.GetType()}."
+                    + (value is System.Collections.IEnumerable ? " Use CopyFromCollection to write a list." : string.Empty));
         }
     }
 
     private static uint? DateFormatFor(object? value) => value switch
     {
         DateTime date => date.TimeOfDay == TimeSpan.Zero ? NumberFormats.ShortDateId : NumberFormats.DateTimeId,
+        DateTimeOffset => NumberFormats.DateTimeId,
         DateOnly => NumberFormats.ShortDateId,
         TimeOnly or TimeSpan => NumberFormats.DurationId,
         _ => null,

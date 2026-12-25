@@ -1,0 +1,70 @@
+<Project>
+  <!-- Opt-in: with <EasyWorkbookUsings>enable</EasyWorkbookUsings> in the project, constants are written as in VBA. -->
+  <ItemGroup Condition="'$(EasyWorkbookUsings)' == 'enable' or '$(EasyWorkbookUsings)' == 'true'">
+    <Using Include="EasyWorkbook" />
+    <Using Include="EasyWorkbook.Range" Alias="Range" />
+    <Using Include="EasyWorkbook.MsoAutoShapeType" Static="true" />
+    <Using Include="EasyWorkbook.MsoLineDashStyle" Static="true" />
+    <Using Include="EasyWorkbook.MsoShapeType" Static="true" />
+    <Using Include="EasyWorkbook.MsoThemeColorIndex" Static="true" />
+    <Using Include="EasyWorkbook.XlAboveBelow" Static="true" />
+    <Using Include="EasyWorkbook.XlAutoFilterOperator" Static="true" />
+    <Using Include="EasyWorkbook.XlAxisGroup" Static="true" />
+    <Using Include="EasyWorkbook.XlAxisType" Static="true" />
+    <Using Include="EasyWorkbook.XlBorderWeight" Static="true" />
+    <Using Include="EasyWorkbook.XlBordersIndex" Static="true" />
+    <Using Include="EasyWorkbook.XlCVError" Static="true" />
+    <Using Include="EasyWorkbook.XlCalculationState" Static="true" />
+    <Using Include="EasyWorkbook.XlChartType" Static="true" />
+    <Using Include="EasyWorkbook.XlColorIndex" Static="true" />
+    <Using Include="EasyWorkbook.XlConditionValueTypes" Static="true" />
+    <Using Include="EasyWorkbook.XlConsolidationFunction" Static="true" />
+    <Using Include="EasyWorkbook.XlContainsOperator" Static="true" />
+    <Using Include="EasyWorkbook.XlDVAlertStyle" Static="true" />
+    <Using Include="EasyWorkbook.XlDVType" Static="true" />
+    <Using Include="EasyWorkbook.XlDataLabelPosition" Static="true" />
+    <Using Include="EasyWorkbook.XlDeleteShiftDirection" Static="true" />
+    <Using Include="EasyWorkbook.XlDirection" Static="true" />
+    <Using Include="EasyWorkbook.XlDisplayBlanksAs" Static="true" />
+    <Using Include="EasyWorkbook.XlDupeUnique" Static="true" />
+    <Using Include="EasyWorkbook.XlFileFormat" Static="true" />
+    <Using Include="EasyWorkbook.XlFindLookIn" Static="true" />
+    <Using Include="EasyWorkbook.XlFormatConditionOperator" Static="true" />
+    <Using Include="EasyWorkbook.XlFormatConditionType" Static="true" />
+    <Using Include="EasyWorkbook.XlHAlign" Static="true" />
+    <Using Include="EasyWorkbook.XlIconSet" Static="true" />
+    <Using Include="EasyWorkbook.XlInsertShiftDirection" Static="true" />
+    <Using Include="EasyWorkbook.XlLayoutRowType" Static="true" />
+    <Using Include="EasyWorkbook.XlLegendPosition" Static="true" />
+    <Using Include="EasyWorkbook.XlLineStyle" Static="true" />
+    <Using Include="EasyWorkbook.XlListObjectSourceType" Static="true" />
+    <Using Include="EasyWorkbook.XlLookAt" Static="true" />
+    <Using Include="EasyWorkbook.XlMarkerStyle" Static="true" />
+    <Using Include="EasyWorkbook.XlPageOrientation" Static="true" />
+    <Using Include="EasyWorkbook.XlPaperSize" Static="true" />
+    <Using Include="EasyWorkbook.XlPasteType" Static="true" />
+    <Using Include="EasyWorkbook.XlPattern" Static="true" />
+    <Using Include="EasyWorkbook.XlPivotFieldCalculation" Static="true" />
+    <Using Include="EasyWorkbook.XlPivotFieldOrientation" Static="true" />
+    <Using Include="EasyWorkbook.XlPivotTableSourceType" Static="true" />
+    <Using Include="EasyWorkbook.XlPlacement" Static="true" />
+    <Using Include="EasyWorkbook.XlReferenceStyle" Static="true" />
+    <Using Include="EasyWorkbook.XlRowCol" Static="true" />
+    <Using Include="EasyWorkbook.XlScaleType" Static="true" />
+    <Using Include="EasyWorkbook.XlSearchDirection" Static="true" />
+    <Using Include="EasyWorkbook.XlSearchOrder" Static="true" />
+    <Using Include="EasyWorkbook.XlSheetVisibility" Static="true" />
+    <Using Include="EasyWorkbook.XlSortOrder" Static="true" />
+    <Using Include="EasyWorkbook.XlSubtotalLocationType" Static="true" />
+    <Using Include="EasyWorkbook.XlThemeColor" Static="true" />
+    <Using Include="EasyWorkbook.XlTickLabelPosition" Static="true" />
+    <Using Include="EasyWorkbook.XlTopBottom" Static="true" />
+    <Using Include="EasyWorkbook.XlTotalsCalculation" Static="true" />
+    <Using Include="EasyWorkbook.XlTrendlineType" Static="true" />
+    <Using Include="EasyWorkbook.XlUnderlineStyle" Static="true" />
+    <Using Include="EasyWorkbook.XlVAlign" Static="true" />
+    <Using Include="EasyWorkbook.XlYesNoGuess" Static="true" />
+    <Using Include="EasyWorkbook.vbext_ComponentType" Static="true" />
+    <Using Include="EasyWorkbook.vbext_ProjectProtection" Static="true" />
+  </ItemGroup>
+</Project>
