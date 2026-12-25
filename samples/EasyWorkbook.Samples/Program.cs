@@ -1,0 +1,8 @@
+using EasyWorkbook.Samples;
+
+// Writes one file per feature area, to be checked in Excel. Usage: dotnet run -- <folder>
+var folder = Directory.CreateDirectory(args.Length > 0 ? args[0] : "output").FullName;
+
+CellsSample.Create(Path.Combine(folder, "1-cells-and-formulas.xlsx"));
+
+Console.WriteLine($"Files are in {folder}");

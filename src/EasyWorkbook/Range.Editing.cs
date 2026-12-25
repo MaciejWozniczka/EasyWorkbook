@@ -1,0 +1,240 @@
+using EasyWorkbook.Addressing;
+using EasyWorkbook.Formulas;
+using EasyWorkbook.Storage;
+
+namespace EasyWorkbook;
+
+public sealed partial class Range
+{
+    /// <summary>Removes contents and formats.</summary>
+    public void Clear()
+    {
+        ClearContents();
+        ClearFormats();
+    }
+
+    /// <summary>Removes formats and keeps contents.</summary>
+    public void ClearFormats()
+    {
+        foreach (var area in CellAreas)
+        {
+            if (area.IsEntireRows)
+            {
+                foreach (var (_, data) in Worksheet.Data.RowsIn(area.Top, area.Bottom))
+                {
+                    data.Style = null;
+                }
+            }
+
+            if (area.IsEntireColumns)
+            {
+                Worksheet.ColumnStore.Update(area.Left, area.Right, column => column.Style = null);
+            }
+
+            foreach (var (row, column, cell) in Worksheet.Data.CellsIn(area).ToList())
+            {
+                cell.Style = 0;
+                if (cell.IsEmpty)
+                {
+                    Worksheet.Data.Remove(CellArea.Cell(row, column));
+                }
+            }
+        }
+
+        Worksheet.Workbook.Saved = false;
+    }
+
+    /// <summary>
+    /// Copies the range. Relative references in formulas are adjusted. A target larger than the source by a whole
+    /// multiple is filled with repeated copies.
+    /// </summary>
+    /// <param name="Destination">Top left cell of the target, on any open workbook. When omitted, the range waits
+    /// for <see cref="PasteSpecial"/>, which copies its contents as they are at that moment.</param>
+    public void Copy(Range? Destination = null)
+    {
+        RequireSingleArea();
+        if (Destination is null)
+        {
+            Application.Clipboard = this;
+            return;
+        }
+
+        PasteFrom(this, Destination, XlPasteType.xlPasteAll, transpose: false);
+    }
+
+    /// <summary>Pastes the range copied with <see cref="Copy"/>.</summary>
+    /// <param name="Paste">What to paste.</param>
+    /// <param name="Transpose">Swaps rows and columns.</param>
+    public void PasteSpecial(XlPasteType Paste = XlPasteType.xlPasteAll, bool Transpose = false)
+    {
+        var source = Application.Clipboard
+            ?? throw new InvalidOperationException("Nothing was copied. Call Range.Copy first.");
+        PasteFrom(source, this, Paste, Transpose);
+    }
+
+    /// <summary>Moves the range within its workbook. References to the moved cells follow them.</summary>
+    /// <param name="Destination">Top left cell of the target.</param>
+    public void Cut(Range Destination)
+    {
+        ArgumentNullException.ThrowIfNull(Destination);
+        RequireSingleArea();
+        if (Destination.Worksheet.Workbook != Worksheet.Workbook)
+        {
+            throw new ArgumentException("Cells can be moved only within one workbook. Use Copy and Clear instead.");
+        }
+
+        CellMover.Move(Worksheet, FirstArea, Destination.Worksheet, Destination.Row, Destination.Column);
+    }
+
+    /// <summary>Copies the first row of the range to the rows below it.</summary>
+    public void FillDown()
+    {
+        RequireSingleArea();
+        if (FirstArea.RowCount > 1)
+        {
+            Resize[1].Copy(Offset[1].Resize[FirstArea.RowCount - 1]);
+        }
+    }
+
+    /// <summary>Copies the first column of the range to the columns on its right.</summary>
+    public void FillRight()
+    {
+        RequireSingleArea();
+        if (FirstArea.ColumnCount > 1)
+        {
+            Resize[null, 1].Copy(Offset[0, 1].Resize[null, FirstArea.ColumnCount - 1]);
+        }
+    }
+
+    /// <summary>
+    /// Inserts empty cells the size of the range and moves existing cells away. The new cells take their format
+    /// from the cells above or to the left. A range waiting after <see cref="Copy"/> is not pasted.
+    /// </summary>
+    /// <param name="Shift">Where cells move. When omitted, entire rows move down, entire columns move right, and other
+    /// ranges move down when they are at least as wide as they are tall.</param>
+    public void Insert(XlInsertShiftDirection? Shift = null)
+    {
+        RequireSingleArea();
+        var area = FirstArea;
+        var isDown = Shift is null
+            ? area.IsEntireRows || (!area.IsEntireColumns && area.ColumnCount >= area.RowCount)
+            : Shift == XlInsertShiftDirection.xlShiftDown;
+        var edge = isDown
+            ? area with { Top = CellArea.MaxRow - area.RowCount + 1, Bottom = CellArea.MaxRow }
+            : area with { Left = CellArea.MaxColumn - area.ColumnCount + 1, Right = CellArea.MaxColumn };
+        if (Worksheet.Data.HasContent(edge))
+        {
+            throw new InvalidOperationException("Inserting would push cells with data off the worksheet.");
+        }
+
+        Worksheet.Apply(StructuralEdit.Create(Worksheet.Name, area, isDown, isInsert: true));
+        CopyFormatFromNeighbour(area, isDown);
+    }
+
+    /// <summary>Deletes the cells and closes the gap. References to them become #REF!.</summary>
+    /// <param name="Shift">Where cells move. When omitted, entire rows move up, entire columns move left, and other
+    /// ranges move up when they are at least as wide as they are tall.</param>
+    public void Delete(XlDeleteShiftDirection? Shift = null)
+    {
+        // Bottom-up and right to left, so deleting one area does not move the ones still to be deleted.
+        foreach (var area in CellAreas.OrderByDescending(area => area.Top).ThenByDescending(area => area.Left))
+        {
+            var isUp = Shift is null
+                ? area.IsEntireRows || (!area.IsEntireColumns && area.ColumnCount >= area.RowCount)
+                : Shift == XlDeleteShiftDirection.xlShiftUp;
+            Worksheet.Apply(StructuralEdit.Create(Worksheet.Name, area, isUp, isInsert: false));
+        }
+    }
+
+    /// <summary>Sorts the rows of the range. Text is compared without case and empty cells go last.</summary>
+    /// <param name="Key1">A cell in the first sort column.</param>
+    /// <param name="Order1">Order of the first column.</param>
+    /// <param name="Key2">A cell in the second sort column.</param>
+    /// <param name="Order2">Order of the second column.</param>
+    /// <param name="Key3">A cell in the third sort column.</param>
+    /// <param name="Order3">Order of the third column.</param>
+    /// <param name="Header">Tells whether the first row is a header that stays in place.</param>
+    /// <param name="MatchCase">When true, text is compared with case.</param>
+    public void Sort(
+        Range Key1,
+        XlSortOrder Order1 = XlSortOrder.xlAscending,
+        Range? Key2 = null,
+        XlSortOrder Order2 = XlSortOrder.xlAscending,
+        Range? Key3 = null,
+        XlSortOrder Order3 = XlSortOrder.xlAscending,
+        XlYesNoGuess Header = XlYesNoGuess.xlNo,
+        bool MatchCase = false)
+    {
+        ArgumentNullException.ThrowIfNull(Key1);
+        RequireSingleArea();
+        var keys = new[] { (Key: Key1, Order1), (Key: Key2, Order2), (Key: Key3, Order3) }
+            .Where(item => item.Key is not null)
+            .Select(item => new SortKey(item.Key!.Column, item.Item2 == XlSortOrder.xlDescending))
+            .ToList();
+        if (keys.Exists(key => key.Column < FirstArea.Left || key.Column > FirstArea.Right))
+        {
+            throw new ArgumentException("Sort keys must be columns of the sorted range.");
+        }
+
+        RowSorter.Sort(Worksheet, FirstArea, keys, Header, MatchCase);
+    }
+
+    private static void PasteFrom(Range source, Range destination, XlPasteType type, bool transpose)
+    {
+        var block = new CellBlock(source.Worksheet, source.FirstArea);
+        var (rows, columns) = transpose
+            ? (source.FirstArea.ColumnCount, source.FirstArea.RowCount)
+            : (source.FirstArea.RowCount, source.FirstArea.ColumnCount);
+        foreach (var area in destination.CellAreas)
+        {
+            var isMultiple = area.RowCount % rows == 0 && area.ColumnCount % columns == 0;
+            var (bottom, right) = isMultiple ? (area.Bottom, area.Right) : (area.Top, area.Left);
+            for (var top = area.Top; top <= bottom; top += rows)
+            {
+                for (var left = area.Left; left <= right; left += columns)
+                {
+                    block.Paste(destination.Worksheet, top, left, type, transpose);
+                }
+            }
+        }
+
+        destination.Worksheet.Workbook.MarkChanged();
+    }
+
+    private void CopyFormatFromNeighbour(CellArea area, bool isDown)
+    {
+        if ((isDown ? area.Top : area.Left) == 1)
+        {
+            return;
+        }
+
+        var neighbour = isDown
+            ? area with { Top = area.Top - 1, Bottom = area.Top - 1 }
+            : area with { Left = area.Left - 1, Right = area.Left - 1 };
+        if (!isDown && area.IsEntireColumns && Worksheet.ColumnStore.Find(neighbour.Left) is { } source)
+        {
+            Worksheet.ColumnStore.Update(area.Left, area.Right, column =>
+            {
+                column.Style = source.Style?.Value;
+                column.Width = source.Width?.Value;
+                column.CustomWidth = source.CustomWidth?.Value;
+            });
+        }
+
+        foreach (var (row, column, cell) in Worksheet.Data.CellsIn(neighbour).Where(item => item.Cell.Style != 0).ToList())
+        {
+            for (var offset = 1; offset <= (isDown ? area.RowCount : area.ColumnCount); offset++)
+            {
+                Worksheet.Data.Set(isDown ? row + offset : row, isDown ? column : column + offset, new Cell { Style = cell.Style });
+            }
+        }
+
+        if (isDown && area.IsEntireRows && Worksheet.Data.FindRow(neighbour.Top)?.Style is { } style)
+        {
+            for (var row = area.Top; row <= area.Bottom; row++)
+            {
+                Worksheet.Data.GetOrAddRow(row).Style = style;
+            }
+        }
+    }
+}

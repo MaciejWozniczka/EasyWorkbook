@@ -1,0 +1,269 @@
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using EasyWorkbook.Storage;
+using S = DocumentFormat.OpenXml.Spreadsheet;
+
+namespace EasyWorkbook;
+
+/// <summary>An open workbook. Changes stay in memory until it is saved.</summary>
+public sealed class Workbook : IDisposable
+{
+    /// <summary>Days between the 1900 and 1904 date systems.</summary>
+    private const int Date1904Offset = 1462;
+
+    private static readonly Dictionary<XlFileFormat, (string Extension, SpreadsheetDocumentType Type)> Formats = new()
+    {
+        [XlFileFormat.xlOpenXMLWorkbook] = (".xlsx", SpreadsheetDocumentType.Workbook),
+        [XlFileFormat.xlOpenXMLWorkbookMacroEnabled] = (".xlsm", SpreadsheetDocumentType.MacroEnabledWorkbook),
+        [XlFileFormat.xlOpenXMLTemplate] = (".xltx", SpreadsheetDocumentType.Template),
+        [XlFileFormat.xlOpenXMLTemplateMacroEnabled] = (".xltm", SpreadsheetDocumentType.MacroEnabledTemplate),
+    };
+
+    private readonly SpreadsheetDocument _package;
+    private readonly string _defaultName;
+    private bool _isClosed;
+
+    internal Workbook(Application application, SpreadsheetDocument package, string defaultName, string? path = null, bool readOnly = false)
+    {
+        Application = application;
+        _package = package;
+        _defaultName = defaultName;
+        FileFormat = Formats.Where(pair => pair.Value.Type == package.DocumentType).Select(pair => (XlFileFormat?)pair.Key).FirstOrDefault()
+            ?? throw new InvalidDataException("Only regular workbooks and templates are supported.");
+        Part = package.WorkbookPart ?? throw new InvalidDataException("The file does not contain a workbook.");
+        Styles = new StyleRegistry(Part);
+        SharedStrings = Storage.SharedStrings.Read(Part);
+        FilePath = path;
+        ReadOnly = readOnly;
+        Worksheets = new Sheets(this);
+        Names = new Names(this, sheet: null);
+    }
+
+    /// <summary>The application that holds this workbook.</summary>
+    public Application Application { get; }
+
+    /// <summary>File name with extension, or a temporary name such as Book1 before the first save.</summary>
+    public string Name => FilePath is null ? _defaultName : System.IO.Path.GetFileName(FilePath);
+
+    /// <summary>Full path of the file, or the temporary name before the first save.</summary>
+    public string FullName => FilePath ?? _defaultName;
+
+    /// <summary>Folder of the file, or an empty string before the first save.</summary>
+    public string Path => System.IO.Path.GetDirectoryName(FilePath) ?? string.Empty;
+
+    /// <summary>True when the workbook was opened as read-only.</summary>
+    public bool ReadOnly { get; }
+
+    /// <summary>False when there are unsaved changes.</summary>
+    public bool Saved { get; set; } = true;
+
+    /// <summary>Worksheets in tab order.</summary>
+    public Sheets Worksheets { get; }
+
+    /// <summary>The same collection as <see cref="Worksheets"/>. Chart sheets are kept in the file but not listed.</summary>
+    public Sheets Sheets => Worksheets;
+
+    /// <summary>Defined names, including names that belong to a single worksheet.</summary>
+    public Names Names { get; }
+
+    /// <summary>The worksheet shown when the file is opened.</summary>
+    public Worksheet ActiveSheet => Worksheets.Active;
+
+    /// <summary>True when the workbook counts dates from 1904, as old Mac versions did.</summary>
+    public bool Date1904 => Document.WorkbookProperties?.Date1904?.Value ?? false;
+
+    /// <summary>Format in which the workbook is saved.</summary>
+    public XlFileFormat FileFormat { get; private set; }
+
+    internal string? FilePath { get; private set; }
+
+    internal WorkbookPart Part { get; }
+
+    internal S.Workbook Document => Part.Workbook!;
+
+    internal StyleRegistry Styles { get; }
+
+    internal IReadOnlyList<object> SharedStrings { get; }
+
+    internal bool IsCalculationPending { get; private set; }
+
+    /// <summary>Makes this the active workbook.</summary>
+    public void Activate() => Application.ActiveWorkbook = this;
+
+    /// <summary>Saves the workbook to the file it was opened from.</summary>
+    public void Save()
+    {
+        if (ReadOnly)
+        {
+            throw new InvalidOperationException("The workbook was opened as read-only. Use SaveAs.");
+        }
+
+        if (FilePath is null)
+        {
+            throw new InvalidOperationException("The workbook has no file yet. Use SaveAs.");
+        }
+
+        WriteFile(FilePath);
+        Saved = true;
+    }
+
+    /// <summary>Saves the workbook to a file, replacing an existing one, and keeps working on that file.</summary>
+    /// <param name="Filename">Path of the file. Without an extension, the one of the format is added.</param>
+    /// <param name="FileFormat">Format; when omitted, it follows from the extension.</param>
+    /// <remarks>Saving as .xlsx or .xltx removes macros.</remarks>
+    public void SaveAs(string Filename, XlFileFormat? FileFormat = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
+        var (path, format) = ResolveTarget(Filename, FileFormat);
+        ChangeFormat(format);
+        WriteFile(path);
+        FilePath = path;
+        Saved = true;
+    }
+
+    /// <summary>Writes the workbook to a stream in its current format.</summary>
+    /// <param name="stream">Writable stream. It is left open.</param>
+    public void SaveAs(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        Write(stream);
+        Saved = true;
+    }
+
+    /// <summary>Writes a copy to a file without changing the name or state of this workbook.</summary>
+    /// <param name="Filename">Path of the copy.</param>
+    public void SaveCopyAs(string Filename)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(Filename);
+        WriteFile(System.IO.Path.GetFullPath(Filename));
+    }
+
+    /// <summary>Closes the workbook.</summary>
+    /// <param name="SaveChanges">When true, saves the workbook first. By default changes are discarded.</param>
+    public void Close(bool SaveChanges = false)
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (SaveChanges)
+        {
+            Save();
+        }
+
+        _isClosed = true;
+        Application.Workbooks.Remove(this);
+        _package.Dispose();
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => Close();
+
+    /// <summary>Records a change of cell contents.</summary>
+    internal void MarkChanged()
+    {
+        Saved = false;
+        IsCalculationPending = true;
+    }
+
+    internal DateTime? ToDate(double serial)
+    {
+        var value = Date1904 ? serial + Date1904Offset : serial;
+        return value is >= 0 and < 2958466 ? DateTime.FromOADate(value) : null;
+    }
+
+    internal double ToSerial(DateTime date) => Date1904 ? date.ToOADate() - Date1904Offset : date.ToOADate();
+
+    private static (string Path, XlFileFormat Format) ResolveTarget(string filename, XlFileFormat? format)
+    {
+        var path = System.IO.Path.GetFullPath(filename);
+        var extension = System.IO.Path.GetExtension(path);
+        if (extension.Length == 0)
+        {
+            var chosen = format ?? XlFileFormat.xlOpenXMLWorkbook;
+            return (path + Formats[chosen].Extension, chosen);
+        }
+
+        var byExtension = Formats.Where(pair => pair.Value.Extension.Equals(extension, StringComparison.OrdinalIgnoreCase))
+            .Select(pair => (XlFileFormat?)pair.Key)
+            .FirstOrDefault();
+        if (byExtension is null || (format is not null && format != byExtension))
+        {
+            throw new ArgumentException(format is null
+                ? $"The extension '{extension}' is not supported. Use .xlsx, .xlsm, .xltx or .xltm."
+                : $"The extension '{extension}' does not match the format {format}.");
+        }
+
+        return (path, byExtension.Value);
+    }
+
+    private void ChangeFormat(XlFileFormat format)
+    {
+        var allowsMacros = format is XlFileFormat.xlOpenXMLWorkbookMacroEnabled or XlFileFormat.xlOpenXMLTemplateMacroEnabled;
+        if (!allowsMacros && Part.VbaProjectPart is { } macros)
+        {
+            Part.DeletePart(macros);
+        }
+
+        FileFormat = format;
+    }
+
+    private void WriteFile(string path)
+    {
+        // Written next to the target and moved, so a failed save never damages the existing file.
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite))
+            {
+                Write(file);
+            }
+
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private void Write(Stream target)
+    {
+        ObjectDisposedException.ThrowIf(_isClosed, this);
+        var strings = new SharedStringWriter();
+        var hasFormulas = false;
+        foreach (var sheet in Worksheets)
+        {
+            hasFormulas |= sheet.Write(strings);
+        }
+
+        strings.Save(Part);
+        if (IsCalculationPending)
+        {
+            if (Part.CalculationChainPart is { } chain)
+            {
+                Part.DeletePart(chain);
+            }
+
+            if (hasFormulas)
+            {
+                (Document.CalculationProperties ??= new S.CalculationProperties()).FullCalculationOnLoad = true;
+            }
+        }
+
+        using var buffer = new MemoryStream();
+        using (var copy = _package.Clone(buffer, isEditable: true))
+        {
+            // Changing the type replaces the workbook part, so it is done on the copy.
+            var type = Formats[FileFormat].Type;
+            if (copy.DocumentType != type)
+            {
+                copy.ChangeDocumentType(type);
+            }
+        }
+
+        buffer.Position = 0;
+        buffer.CopyTo(target);
+    }
+}

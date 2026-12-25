@@ -1,0 +1,144 @@
+using EasyWorkbook.Addressing;
+using EasyWorkbook.Formulas;
+using S = DocumentFormat.OpenXml.Spreadsheet;
+
+namespace EasyWorkbook.Storage;
+
+/// <summary>A snapshot of cells that can be pasted elsewhere, also over its own source.</summary>
+internal sealed class CellBlock
+{
+    private readonly Worksheet _source;
+    private readonly CellArea _area;
+    private readonly List<(int Row, int Column, Cell Cell)> _cells;
+    private readonly List<(int Row, RowData Data)> _rows = [];
+    private readonly List<(int First, int Last, S.Column Column)> _columns = [];
+
+    public CellBlock(Worksheet source, CellArea area)
+    {
+        _source = source;
+        _area = area;
+        _cells = source.Data.CellsIn(area).Select(item => (item.Row - area.Top, item.Column - area.Left, item.Cell.Clone())).ToList();
+        if (area.IsEntireRows)
+        {
+            foreach (var (row, data) in source.Data.RowsIn(area.Top, area.Bottom))
+            {
+                var copy = new RowData();
+                copy.CopyPropertiesFrom(data);
+                _rows.Add((row - area.Top, copy));
+            }
+        }
+
+        if (area.IsEntireColumns)
+        {
+            foreach (var column in source.ColumnStore.In(area.Left, area.Right))
+            {
+                _columns.Add((
+                    Math.Max((int)column.Min!.Value, area.Left) - area.Left,
+                    Math.Min((int)column.Max!.Value, area.Right) - area.Left,
+                    (S.Column)column.CloneNode(true)));
+            }
+        }
+    }
+
+    public void Paste(Worksheet target, int top, int left, XlPasteType type, bool transpose)
+    {
+        var size = transpose ? (Rows: _area.ColumnCount, Columns: _area.RowCount) : (Rows: _area.RowCount, Columns: _area.ColumnCount);
+        var area = CellArea.FromCorners(top, left, (long)top + size.Rows - 1, (long)left + size.Columns - 1);
+        Clear(target, area, type);
+        if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
+        {
+            PasteLines(target, area);
+        }
+
+        foreach (var (sourceRow, sourceColumn, source) in _cells)
+        {
+            var (row, column) = transpose ? (top + sourceColumn, left + sourceRow) : (top + sourceRow, left + sourceColumn);
+            var cell = target.CellAt(row, column);
+            if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
+            {
+                cell.Style = target.Workbook.Styles.Import(_source.Workbook.Styles, source.Style);
+            }
+
+            switch (type)
+            {
+                case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas:
+                    cell.SetContent(source.Value, ShiftFormula(source.Formula, row, column, _area.Top + sourceRow, _area.Left + sourceColumn));
+                    if (cell.Formula is not null)
+                    {
+                        cell.Value = null;
+                    }
+
+                    break;
+                case XlPasteType.xlPasteValues:
+                    cell.SetContent(source.Formula is null || source.Value is not null
+                        ? source.Value
+                        : throw new InvalidOperationException(
+                            $"The formula in {_source.Name}!{A1.CellName(_area.Top + sourceRow, _area.Left + sourceColumn)} has no result yet, so its value cannot be pasted."), null);
+                    break;
+            }
+        }
+    }
+
+    private static CellFormula? ShiftFormula(CellFormula? formula, int row, int column, int fromRow, int fromColumn)
+    {
+        if (formula is null or { RawXml: not null })
+        {
+            return null;
+        }
+
+        var (rows, columns) = (row - fromRow, column - fromColumn);
+        return new CellFormula(
+            FormulaText.Shift(formula.Text, rows, columns),
+            formula.ArrayReference is null ? null : A1.Parse(formula.ArrayReference).Offset(rows, columns).ToString());
+    }
+
+    private static void Clear(Worksheet target, CellArea area, XlPasteType type)
+    {
+        if (type == XlPasteType.xlPasteAll)
+        {
+            target.Data.Remove(area);
+            return;
+        }
+
+        foreach (var (_, _, cell) in target.Data.CellsIn(area))
+        {
+            if (type == XlPasteType.xlPasteFormats)
+            {
+                cell.Style = 0;
+            }
+            else
+            {
+                cell.SetContent(null, null);
+            }
+        }
+    }
+
+    private void PasteLines(Worksheet target, CellArea area)
+    {
+        if (_area.IsEntireRows)
+        {
+            foreach (var (_, data) in target.Data.RowsIn(area.Top, area.Bottom))
+            {
+                data.CopyPropertiesFrom(new RowData());
+            }
+        }
+
+        foreach (var (row, data) in _rows)
+        {
+            var copy = target.Data.GetOrAddRow(area.Top + row);
+            copy.CopyPropertiesFrom(data);
+            copy.Style = data.Style is { } style ? target.Workbook.Styles.Import(_source.Workbook.Styles, style) : null;
+        }
+
+        foreach (var (first, last, column) in _columns)
+        {
+            target.ColumnStore.Update(area.Left + first, area.Left + last, item =>
+            {
+                item.Width = column.Width?.Value;
+                item.CustomWidth = column.CustomWidth?.Value;
+                item.Hidden = column.Hidden?.Value;
+                item.Style = column.Style is { } style ? target.Workbook.Styles.Import(_source.Workbook.Styles, style.Value) : null;
+            });
+        }
+    }
+}
