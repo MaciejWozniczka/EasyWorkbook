@@ -11,6 +11,9 @@ public sealed partial class Workbook : IDisposable
     /// <summary>Days between the 1900 and 1904 date systems.</summary>
     private const int Date1904Offset = 1462;
 
+    /// <summary>The date part of values that hold only a time, as in VBA.</summary>
+    private static readonly DateTime TimeOnlyDate = new(1899, 12, 30);
+
     private static readonly Dictionary<XlFileFormat, (string Extension, SpreadsheetDocumentType Type)> Formats = new()
     {
         [XlFileFormat.xlOpenXMLWorkbook] = (".xlsx", SpreadsheetDocumentType.Workbook),
@@ -198,7 +201,14 @@ public sealed partial class Workbook : IDisposable
         return value is >= 0 and < 2958466 ? DateTime.FromOADate(value) : null;
     }
 
-    internal double ToSerial(DateTime date) => Date1904 ? date.ToOADate() - Date1904Offset : date.ToOADate();
+    /// <exception cref="ArgumentException">Excel cannot show the date, because it is before the first day it knows.</exception>
+    internal double ToSerial(DateTime date)
+    {
+        var serial = date.Year < 1900 && date.Date != TimeOnlyDate ? -1 : date.ToOADate() - (Date1904 ? Date1904Offset : 0);
+        return serial >= 0
+            ? serial
+            : throw new ArgumentException($"Excel does not support dates before {(Date1904 ? 1904 : 1900)}: {date:yyyy-MM-dd}. Use null for an empty cell.");
+    }
 
     private static (string Path, XlFileFormat Format) ResolveTarget(string filename, XlFileFormat? format)
     {
@@ -247,6 +257,11 @@ public sealed partial class Workbook : IDisposable
 
     private void WriteFile(string path)
     {
+        if (System.IO.Path.GetDirectoryName(path) is { } folder && !Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The folder '{folder}' does not exist.");
+        }
+
         // Written next to the target and moved, so a failed save never damages the existing file.
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

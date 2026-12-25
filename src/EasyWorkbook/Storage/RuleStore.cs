@@ -80,7 +80,17 @@ internal static class RuleStore
     /// Text of a formula stored in a rule. Numbers and dates may be given directly; text that is not a formula is
     /// compared as text.
     /// </summary>
-    public static string ToFormula(Workbook workbook, object value) => value switch
+    public static string ToFormula(Workbook workbook, object value)
+    {
+        if (value is string { Length: > 1 } formula && formula[0] == '=')
+        {
+            FormulaText.Check(formula[1..]);
+        }
+
+        return Encode(workbook, value);
+    }
+
+    private static string Encode(Workbook workbook, object value) => value switch
     {
         DateTime date => ToText(workbook.ToSerial(date)),
         bool flag => flag ? "TRUE" : "FALSE",

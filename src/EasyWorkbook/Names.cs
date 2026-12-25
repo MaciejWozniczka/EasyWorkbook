@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using EasyWorkbook.Addressing;
+using EasyWorkbook.Formulas;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EasyWorkbook;
@@ -121,6 +122,11 @@ public sealed class Name
 
     internal void SetTarget(object target)
     {
+        if (target is string { Length: > 1 } formula && formula[0] == '=')
+        {
+            FormulaText.Check(formula[1..]);
+        }
+
         Element.Text = target switch
         {
             Range range => range.QualifiedAddress,

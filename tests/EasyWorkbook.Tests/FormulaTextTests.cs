@@ -87,6 +87,11 @@ public class FormulaTextTests
 
     [Theory]
     [InlineData("XLOOKUP(A1,B:B,C:C)", "_xlfn.XLOOKUP(A1,B:B,C:C)")]
+    [InlineData("LET(x,A1,x*2+LAMBDA(y,y+x)(3))+x", "_xlfn.LET(_xlpm.x,A1,_xlpm.x*2+_xlfn.LAMBDA(_xlpm.y,_xlpm.y+_xlpm.x)(3))+x")]
+    [InlineData("LET(tekst,\"x,(\",y,{1,2},CONCAT(tekst,y))", "_xlfn.LET(_xlpm.tekst,\"x,(\",_xlpm.y,{1,2},_xlfn.CONCAT(_xlpm.tekst,_xlpm.y))")]
+    [InlineData("SUM(A1#)+COUNT('My data'!$B$2#)", "SUM(_xlfn.ANCHORARRAY(A1))+COUNT(_xlfn.ANCHORARRAY('My data'!$B$2))")]
+    [InlineData("DAYS+GAMMA(2)", "DAYS+_xlfn.GAMMA(2)")]
+    [InlineData("_xlfn.NEWFUNCTION(A1)+_xlfn.IFS(A1,1)", "_xlfn.NEWFUNCTION(A1)+_xlfn.IFS(A1,1)")]
     [InlineData("FILTER(A:A,B:B=\"IFS(\")", "_xlfn._xlws.FILTER(A:A,B:B=\"IFS(\")")]
     [InlineData("SUMIFS(A:A,B:B,1)", "SUMIFS(A:A,B:B,1)")]
     public void Newer_functions_are_prefixed_only_in_the_file(string formula, string stored)
@@ -107,4 +112,27 @@ public class FormulaTextTests
         Assert.Equal(name, A1.ColumnName(number));
         Assert.Equal(number, A1.ParseColumn(name));
     }
+
+    [Theory]
+    [InlineData("SUM(A1;B1)", "commas")]
+    [InlineData("SUM(A1", "'(' is not closed")]
+    [InlineData("SUM(A1))", "no matching")]
+    [InlineData("{1,2)", "no matching")]
+    [InlineData("A1&\"x", "quotation mark")]
+    [InlineData("A1+", "operator")]
+    [InlineData("== Title ==", "operator")]
+    [InlineData(" ", "operator")]
+    public void Broken_formulas_are_rejected(string formula, string reason) =>
+        Assert.Contains(reason, Assert.Throws<ArgumentException>(() => FormulaText.Check(formula)).Message);
+
+    [Theory]
+    [InlineData("SUM({1;2},A1)")]
+    [InlineData("-A1%")]
+    [InlineData("\"a;)\"&'It''s (1;2)'!A1")]
+    [InlineData("SUM(Orders[[#This Row],[a;(b']]])")]
+    [InlineData("#REF!+SUM(A1#)")]
+    [InlineData("NOW()")]
+    [InlineData("IF(A1=\"\",,1)")]
+    [InlineData("@A1:A5 B1:B5")]
+    public void Correct_formulas_are_accepted(string formula) => FormulaText.Check(formula);
 }

@@ -10,6 +10,7 @@ namespace EasyWorkbook.Formulas;
 /// </summary>
 internal static partial class FormulaText
 {
+    private const int MaxLength = 8192;
     private const string BrokenReference = "#REF!";
 
     /// <summary>Replaces every reference with the result of <paramref name="map"/>; null becomes <c>#REF!</c>.</summary>
@@ -58,6 +59,50 @@ internal static partial class FormulaText
         return result.ToString();
     }
 
+    /// <summary>Rejects mistakes that would make Excel report a damaged file. Names and arguments are not checked.</summary>
+    /// <param name="formula">Formula without the leading equals sign.</param>
+    /// <exception cref="ArgumentException">The formula is not complete or uses semicolons between arguments.</exception>
+    public static void Check(string formula)
+    {
+        if (formula.Length > MaxLength)
+        {
+            throw new ArgumentException($"A formula can have at most {MaxLength} characters.");
+        }
+
+        var code = Uncheckable().Replace(formula, "0").Trim();
+        if (code.Contains('"'))
+        {
+            throw Invalid("a quotation mark is missing");
+        }
+
+        if (code.Length == 0 || "=*/^&<>,;)".Contains(code[0]) || "=+-*/^&<>".Contains(code[^1]))
+        {
+            throw Invalid("a value is missing next to an operator");
+        }
+
+        var open = new Stack<char>();
+        foreach (var character in code)
+        {
+            switch (character)
+            {
+                case '(' or '{':
+                    open.Push(character);
+                    break;
+                case ')' or '}' when !open.TryPop(out var start) || start != (character == ')' ? '(' : '{'):
+                    throw Invalid($"'{character}' has no matching opening bracket");
+                case ';' when !open.TryPeek(out var current) || current != '{':
+                    throw Invalid("arguments must be separated with commas, not semicolons");
+            }
+        }
+
+        if (open.Count > 0)
+        {
+            throw Invalid($"'{open.Peek()}' is not closed");
+        }
+
+        ArgumentException Invalid(string reason) => new($"The formula '={formula}' is not valid: {reason}.");
+    }
+
     /// <summary>Adjusts relative references as if the formula was copied by the given distance.</summary>
     public static string Shift(string formula, int rows, int columns) =>
         rows == 0 && columns == 0 ? formula : Rewrite(formula, reference => reference.Shift(rows, columns));
@@ -103,6 +148,10 @@ internal static partial class FormulaText
         + @"|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\](?![\p{L}\p{N}_.]+!))",
         RegexOptions.CultureInvariant)]
     private static partial Regex Literal();
+
+    /// <summary>Text, sheet names and structured references, which may contain any character.</summary>
+    [GeneratedRegex(@"""(?:[^""]|"""")*""|'(?:[^']|'')*'|\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex Uncheckable();
 
     [GeneratedRegex(
         @"\G(?:'(?<book>[^'\[\]]*\[[^\]]+\])?(?<sheet>(?:[^'\[\]]|'')*)'"
