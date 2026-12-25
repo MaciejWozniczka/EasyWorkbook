@@ -225,7 +225,8 @@ internal static class WorkbookReferences
 
     private static void MapFrameAreas(S.Worksheet frame, Func<CellArea, CellArea?> map)
     {
-        foreach (var element in frame.Descendants().ToList())
+        // The selection stays at its address, as in Excel.
+        foreach (var element in frame.Descendants().Where(element => element is not S.Selection).ToList())
         {
             if (element.LocalName == "sqref" && !element.HasChildren)
             {
@@ -239,7 +240,7 @@ internal static class WorkbookReferences
                 {
                     element.SetAttribute(new OpenXmlAttribute(attribute.Prefix, attribute.LocalName, attribute.NamespaceUri, mapped));
                 }
-                else if (element.LocalName is not ("selection" or "dimension"))
+                else if (element.LocalName != "dimension")
                 {
                     element.Remove();
                 }

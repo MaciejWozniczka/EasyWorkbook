@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace EasyWorkbook.Storage;
@@ -27,6 +28,22 @@ internal sealed class TextSplitter(
         return fields.Where(field => field.Type != XlColumnDataType.xlSkipColumn)
             .Select(field => (parser.Parse(field.Text, field.Type), field.Type == XlColumnDataType.xlTextFormat))
             .ToList();
+    }
+
+    /// <summary>
+    /// Numbers have no delimiters, so they are only converted. Those without a chosen type stay as they are, whatever
+    /// their number format shows.
+    /// </summary>
+    public List<(object? Value, bool IsText)> Split(double number)
+    {
+        var text = number.ToString(CultureInfo.CurrentCulture);
+        return type == XlTextParsingType.xlFixedWidth ? Split(text)
+            : TypeOf(1) switch
+            {
+                XlColumnDataType.xlGeneralFormat => [(number, false)],
+                XlColumnDataType.xlSkipColumn => [],
+                var chosen => [(parser.Parse(text, chosen), chosen == XlColumnDataType.xlTextFormat)],
+            };
     }
 
     private XlColumnDataType TypeOf(int column) => columns.Where(item => item.Column == column).Select(item => item.Type)

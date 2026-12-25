@@ -249,6 +249,16 @@ public sealed partial class Worksheet
 
     internal Range ActiveCell => Parse(SelectionElement?.ActiveCell?.Value) ?? Cells[1];
 
+    /// <summary>The first view of the sheet. A file may have none.</summary>
+    internal S.SheetView View
+    {
+        get
+        {
+            var views = Frame.GetOrAddChild<S.SheetViews>();
+            return views.GetFirstChild<S.SheetView>() ?? views.AppendChild(new S.SheetView { WorkbookViewId = 0 });
+        }
+    }
+
     private S.Selection? SelectionElement
     {
         get
@@ -262,7 +272,8 @@ public sealed partial class Worksheet
 
     internal void SetSelection(Range range, Range activeCell)
     {
-        foreach (var view in Frame.GetFirstChild<S.SheetViews>()?.Elements<S.SheetView>() ?? [])
+        _ = View;
+        foreach (var view in Frame.GetFirstChild<S.SheetViews>()!.Elements<S.SheetView>())
         {
             view.RemoveAllChildren<S.Selection>();
             view.AddChild(new S.Selection

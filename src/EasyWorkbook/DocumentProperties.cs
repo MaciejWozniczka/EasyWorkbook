@@ -1,3 +1,4 @@
+using System.Xml;
 using DocumentFormat.OpenXml.ExtendedProperties;
 using DocumentFormat.OpenXml.Packaging;
 using EasyWorkbook.Storage;
@@ -66,26 +67,34 @@ public sealed class DocumentProperties : VbaNamedCollection<DocumentProperty>
         }
     }
 
-    /// <summary>The SDK does not clone these properties with the package.</summary>
+    /// <summary>The SDK does not clone these properties with the package, unless they were in the file from the beginning.</summary>
     internal static void Copy(SpreadsheetDocument from, SpreadsheetDocument to)
     {
-        var (source, target) = (from.PackageProperties, to.PackageProperties);
-        target.Category = source.Category;
-        target.ContentStatus = source.ContentStatus;
-        target.ContentType = source.ContentType;
-        target.Created = source.Created;
-        target.Creator = source.Creator;
-        target.Description = source.Description;
-        target.Identifier = source.Identifier;
-        target.Keywords = source.Keywords;
-        target.Language = source.Language;
-        target.LastModifiedBy = source.LastModifiedBy;
-        target.LastPrinted = source.LastPrinted;
-        target.Modified = source.Modified;
-        target.Revision = source.Revision;
-        target.Subject = source.Subject;
-        target.Title = source.Title;
-        target.Version = source.Version;
+        var target = to.PackageProperties;
+        try
+        {
+            var source = from.PackageProperties;
+            target.Category = source.Category;
+            target.ContentStatus = source.ContentStatus;
+            target.ContentType = source.ContentType;
+            target.Created = source.Created;
+            target.Creator = source.Creator;
+            target.Description = source.Description;
+            target.Identifier = source.Identifier;
+            target.Keywords = source.Keywords;
+            target.Language = source.Language;
+            target.LastModifiedBy = source.LastModifiedBy;
+            target.LastPrinted = source.LastPrinted;
+            target.Modified = source.Modified;
+            target.Revision = source.Revision;
+            target.Subject = source.Subject;
+            target.Title = source.Title;
+            target.Version = source.Version;
+        }
+        catch (Exception exception) when (exception is XmlException or FormatException)
+        {
+            // Some programs write properties that .NET does not accept. The clone has them unchanged.
+        }
     }
 
     private protected override IReadOnlyList<DocumentProperty> Items => _items;

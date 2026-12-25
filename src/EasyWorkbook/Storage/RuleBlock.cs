@@ -9,17 +9,17 @@ namespace EasyWorkbook.Storage;
 internal sealed class RuleBlock
 {
     private readonly Worksheet _source;
-    private readonly CellArea _area;
+    private readonly IReadOnlyList<BlockPart> _parts;
     private readonly List<CellArea> _merged;
     private readonly List<CopiedRule> _rules;
 
-    public RuleBlock(Worksheet source, CellArea area)
+    public RuleBlock(Worksheet source, IReadOnlyList<BlockPart> parts)
     {
         _source = source;
-        _area = area;
-        _merged = MergedAreas.In(source.Frame).Where(area.Contains).ToList();
+        _parts = parts;
+        _merged = MergedAreas.In(source.Frame).SelectMany(merged => parts.Where(part => part.Area.Contains(merged)).Select(part => part.Locate(merged)!.Value)).ToList();
         _rules = source.Frame.Elements<S.ConditionalFormatting>().Cast<OpenXmlElement>().Concat(source.Frame.Descendants<S.DataValidation>())
-            .Select(rule => new CopiedRule(source, rule, area))
+            .Select(rule => new CopiedRule(source, rule, parts))
             .Where(rule => rule.Areas.Count > 0)
             .ToList();
     }
@@ -45,19 +45,20 @@ internal sealed class RuleBlock
 
         CellArea Place(CellArea part)
         {
-            var (top, left) = (part.Top - _area.Top, part.Left - _area.Left);
+            var (top, left) = (part.Top - 1, part.Left - 1);
             return transpose
                 ? new CellArea(area.Top + left, area.Left + top, area.Top + left + part.ColumnCount - 1, area.Left + top + part.RowCount - 1)
-                : part.Offset(area.Top - _area.Top, area.Left - _area.Left);
+                : part.Offset(area.Top - 1, area.Left - 1);
         }
     }
 
     /// <summary>Removes the rules from their source, after they were moved.</summary>
     public void Clear()
     {
-        MergedAreas.Remove(_source.Frame, _area);
-        RuleStore.ClearFormats(_source.Frame, [_area]);
-        RuleStore.ClearValidations(_source.Frame, [_area]);
+        var areas = _parts.Select(part => part.Area).ToList();
+        areas.ForEach(area => MergedAreas.Remove(_source.Frame, area));
+        RuleStore.ClearFormats(_source.Frame, areas);
+        RuleStore.ClearValidations(_source.Frame, areas);
     }
 
     private sealed class CopiedRule
@@ -67,16 +68,17 @@ internal sealed class RuleBlock
         private OpenXmlElement _content;
         private (int Row, int Column) _anchor;
 
-        public CopiedRule(Worksheet sheet, OpenXmlElement rule, CellArea area)
+        public CopiedRule(Worksheet sheet, OpenXmlElement rule, IReadOnlyList<BlockPart> parts)
         {
             _sheet = sheet;
             _rule = rule;
             _content = rule.CloneNode(true);
             var areas = RuleStore.AreasOf(rule);
             _anchor = AnchorOf(areas);
-            Areas = areas.Select(item => item.Intersect(area)).OfType<CellArea>().ToList();
+            Areas = [.. AreaList.Join(parts.SelectMany(part => areas.Select(part.Locate)).OfType<CellArea>())];
         }
 
+        /// <summary>Cells of the block with this rule.</summary>
         public List<CellArea> Areas { get; }
 
         public bool IsValidation => _rule is S.DataValidation;

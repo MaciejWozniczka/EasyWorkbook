@@ -97,8 +97,7 @@ public sealed class Window
         get
         {
             _workbook.Saved = false;
-            var views = ActiveSheet.Frame.GetOrAddChild<S.SheetViews>();
-            return views.GetFirstChild<S.SheetView>() ?? views.AppendChild(new S.SheetView { WorkbookViewId = 0 });
+            return ActiveSheet.View;
         }
     }
 
@@ -106,11 +105,11 @@ public sealed class Window
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rows);
         ArgumentOutOfRangeException.ThrowIfNegative(columns);
-        var view = View;
-        view.RemoveAllChildren<S.Selection>();
+        var (view, selection, activeCell) = (View, Selection, ActiveCell);
         view.Pane = null;
         if (rows == 0 && columns == 0)
         {
+            ActiveSheet.SetSelection(selection, activeCell);
             return;
         }
 
@@ -123,6 +122,6 @@ public sealed class Window
             ActivePane = pane,
             State = S.PaneStateValues.Frozen,
         });
-        view.AddChild(new S.Selection { Pane = pane });
+        ActiveSheet.SetSelection(selection, activeCell);
     }
 }

@@ -4,47 +4,34 @@ using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EasyWorkbook.Storage;
 
-/// <summary>A snapshot of cells that can be pasted elsewhere, also over its own source.</summary>
+/// <summary>A snapshot of cells, possibly from several areas, that can be pasted elsewhere, also over its own source.</summary>
 internal sealed class CellBlock
 {
     private readonly Worksheet _source;
-    private readonly CellArea _area;
+    private readonly CellArea _bounds;
     private readonly RuleBlock _rules;
-    private readonly List<(int Row, int Column, Cell Cell)> _cells;
+    private readonly List<(int Row, int Column, Cell Cell, int FromRow, int FromColumn)> _cells = [];
     private readonly List<(int Row, RowData Data)> _rows = [];
     private readonly List<(int First, int Last, S.Column Column)> _columns = [];
 
-    public CellBlock(Worksheet source, CellArea area)
+    public CellBlock(Worksheet source, IReadOnlyList<BlockPart> parts)
     {
         _source = source;
-        _area = area;
-        _rules = new RuleBlock(source, area);
-        _cells = source.Data.CellsIn(area).Select(item => (item.Row - area.Top, item.Column - area.Left, item.Cell.Clone())).ToList();
-        if (area.IsEntireRows)
+        _bounds = BlockPart.Bounds(parts);
+        _rules = new RuleBlock(source, parts);
+        foreach (var (area, row, column) in parts)
         {
-            foreach (var (row, data) in source.Data.RowsIn(area.Top, area.Bottom))
-            {
-                var copy = new RowData();
-                copy.CopyPropertiesFrom(data);
-                _rows.Add((row - area.Top, copy));
-            }
-        }
-
-        if (area.IsEntireColumns)
-        {
-            foreach (var column in source.ColumnStore.In(area.Left, area.Right))
-            {
-                _columns.Add((
-                    Math.Max((int)column.Min!.Value, area.Left) - area.Left,
-                    Math.Min((int)column.Max!.Value, area.Right) - area.Left,
-                    (S.Column)column.CloneNode(true)));
-            }
+            Read(area, row, column);
         }
     }
 
+    public int RowCount => _bounds.RowCount;
+
+    public int ColumnCount => _bounds.ColumnCount;
+
     public void Paste(Worksheet target, int top, int left, XlPasteType type, bool transpose)
     {
-        var size = transpose ? (Rows: _area.ColumnCount, Columns: _area.RowCount) : (Rows: _area.RowCount, Columns: _area.ColumnCount);
+        var size = transpose ? (Rows: ColumnCount, Columns: RowCount) : (Rows: RowCount, Columns: ColumnCount);
         var area = CellArea.FromCorners(top, left, (long)top + size.Rows - 1, (long)left + size.Columns - 1);
         Clear(target, area, type);
         if (type is XlPasteType.xlPasteAll or XlPasteType.xlPasteFormats)
@@ -53,7 +40,7 @@ internal sealed class CellBlock
             _rules.Paste(target, area, transpose, withValidation: type == XlPasteType.xlPasteAll);
         }
 
-        foreach (var (sourceRow, sourceColumn, source) in _cells)
+        foreach (var (sourceRow, sourceColumn, source, fromRow, fromColumn) in _cells)
         {
             var (row, column) = transpose ? (top + sourceColumn, left + sourceRow) : (top + sourceRow, left + sourceColumn);
             var cell = target.CellAt(row, column);
@@ -65,7 +52,7 @@ internal sealed class CellBlock
             switch (type)
             {
                 case XlPasteType.xlPasteAll or XlPasteType.xlPasteFormulas when !source.IsSpillResult:
-                    cell.SetContent(source.Value, ShiftFormula(source.Formula, row, column, _area.Top + sourceRow, _area.Left + sourceColumn));
+                    cell.SetContent(source.Value, ShiftFormula(source.Formula, row, column, fromRow, fromColumn));
                     if (cell.Formula is not null)
                     {
                         cell.Value = null;
@@ -82,8 +69,34 @@ internal sealed class CellBlock
                     cell.SetContent(source.Formula is null || source.Value is not null
                         ? source.Value
                         : throw new InvalidOperationException(
-                            $"The formula in {_source.Name}!{A1.CellName(_area.Top + sourceRow, _area.Left + sourceColumn)} has no result yet, so its value cannot be pasted."), null);
+                            $"The formula in {_source.Name}!{A1.CellName(fromRow, fromColumn)} has no result yet, so its value cannot be pasted."), null);
                     break;
+            }
+        }
+    }
+
+    private void Read(CellArea area, int firstRow, int firstColumn)
+    {
+        _cells.AddRange(_source.Data.CellsIn(area).Select(item =>
+            (item.Row - area.Top + firstRow, item.Column - area.Left + firstColumn, item.Cell.Clone(), item.Row, item.Column)));
+        if (area.IsEntireRows)
+        {
+            foreach (var (row, data) in _source.Data.RowsIn(area.Top, area.Bottom))
+            {
+                var copy = new RowData();
+                copy.CopyPropertiesFrom(data);
+                _rows.Add((row - area.Top + firstRow, copy));
+            }
+        }
+
+        if (area.IsEntireColumns)
+        {
+            foreach (var column in _source.ColumnStore.In(area.Left, area.Right))
+            {
+                _columns.Add((
+                    Math.Max((int)column.Min!.Value, area.Left) - area.Left + firstColumn,
+                    Math.Min((int)column.Max!.Value, area.Right) - area.Left + firstColumn,
+                    (S.Column)column.CloneNode(true)));
             }
         }
     }
@@ -121,7 +134,7 @@ internal sealed class CellBlock
 
     private void PasteLines(Worksheet target, CellArea area)
     {
-        if (_area.IsEntireRows)
+        if (_bounds.IsEntireRows)
         {
             foreach (var (_, data) in target.Data.RowsIn(area.Top, area.Bottom))
             {

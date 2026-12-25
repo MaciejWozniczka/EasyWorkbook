@@ -107,10 +107,12 @@ internal static partial class FillSeries
 
         var months = values.ConvertAll(value => workbook.ToDate(value) is { } date ? MonthsBetween(first, date) : null);
         var step = values.Count == 1 ? null : months[1];
+        var areMonthEnds = values.Count > 1 && values.TrueForAll(value => workbook.ToDate(value) is { } date && IsMonthEnd(date));
         switch (type)
         {
             case XlAutoFillType.xlFillWeekdays:
-                return position => workbook.ToSerial(AddWeekdays(first, (int)position));
+                var weekdays = values.Count > 1 && workbook.ToDate(values[1]) is { } second ? WeekdayNumber(second) - WeekdayNumber(first) : 1;
+                return position => workbook.ToSerial(AddWeekdays(first, (int)position * (weekdays == 0 ? 1 : weekdays)));
             case XlAutoFillType.xlFillMonths:
                 return position => InMonths(position * (step ?? 1));
             case XlAutoFillType.xlFillYears:
@@ -127,7 +129,11 @@ internal static partial class FillSeries
         var trend = Line(values, step: isTime ? 1 / 24.0 : 1);
         return position => Rounded(trend(position));
 
-        object InMonths(double count) => workbook.ToSerial(first.AddMonths((int)count));
+        object InMonths(double count)
+        {
+            var date = first.AddMonths((int)count);
+            return workbook.ToSerial(areMonthEnds ? date.AddDays(DateTime.DaysInMonth(date.Year, date.Month) - date.Day) : date);
+        }
     }
 
     private static Func<double, object?> ContinueNames(List<string> values, string[] names)
@@ -178,7 +184,16 @@ internal static partial class FillSeries
     private static int? MonthsBetween(DateTime first, DateTime second)
     {
         var months = ((second.Year - first.Year) * 12) + second.Month - first.Month;
-        return first.AddMonths(months) == second ? months : null;
+        return first.AddMonths(months) == second || (first.TimeOfDay == second.TimeOfDay && IsMonthEnd(first) && IsMonthEnd(second)) ? months : null;
+    }
+
+    private static bool IsMonthEnd(DateTime date) => date.Day == DateTime.DaysInMonth(date.Year, date.Month);
+
+    /// <summary>Number of weekdays before the date, counted from a Monday. A weekend counts as the Friday before it.</summary>
+    private static int WeekdayNumber(DateTime date)
+    {
+        var (weeks, day) = Math.DivRem((date.Date - DateTime.MinValue).Days, 7);
+        return (weeks * 5) + Math.Min(day, 4);
     }
 
     private static DateTime AddWeekdays(DateTime date, int count)
@@ -188,12 +203,10 @@ internal static partial class FillSeries
             return date;
         }
 
-        // A weekend counts as the Friday before it, or as the Monday after it when going back.
-        var day = ((int)date.DayOfWeek + 6) % 7;
-        var monday = date.AddDays(-day);
-        var total = (day < 5 ? day : count > 0 ? 4 : 5) + count;
-        var weeks = (int)Math.Floor(total / 5.0);
-        return monday.AddDays((weeks * 7) + total - (weeks * 5));
+        // Going back, a weekend counts as the Monday after it.
+        var isWeekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        var number = WeekdayNumber(date) + count + (isWeekend && count < 0 ? 1 : 0);
+        return DateTime.MinValue.AddDays((number / 5 * 7) + (number % 5)) + date.TimeOfDay;
     }
 
     private static int Modulo(double value, int divisor) => (int)(value - (Math.Floor(value / divisor) * divisor));
@@ -208,8 +221,8 @@ internal static partial class FillSeries
 
     private static string NumberedKey(Match match) => $"text {match.Groups["prefix"].Value}|{match.Groups["suffix"].Value}";
 
-    /// <summary>A number at the end of a text or, followed by a space, at its beginning.</summary>
-    [GeneratedRegex(@"^(?:(?<prefix>.*?)(?<digits>[0-9]{1,9})(?<suffix>)|(?<prefix>)(?<digits>[0-9]{1,9})(?<suffix> .*))$", RegexOptions.Singleline)]
+    /// <summary>A number at the end of a text or, followed by a space, at its beginning. Numbers above 15 digits are not exact.</summary>
+    [GeneratedRegex(@"^(?:(?<prefix>|.*[^0-9])(?<digits>[0-9]{1,15})(?<suffix>)|(?<prefix>)(?<digits>[0-9]{1,15})(?<suffix> .*))$", RegexOptions.Singleline)]
     private static partial Regex NumberedText();
 
     [GeneratedRegex(@"^(?:Q|Qtr|Quarter) ?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

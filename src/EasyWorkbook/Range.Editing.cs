@@ -95,7 +95,7 @@ public sealed partial class Range
     {
         if (Destination is null)
         {
-            _ = Grid();
+            _ = Parts();
             Application.Clipboard = this;
             return;
         }
@@ -222,22 +222,8 @@ public sealed partial class Range
 
     private static void PasteFrom(Range source, Range destination, XlPasteType type, bool transpose)
     {
-        var (rowSpans, columnSpans) = source.Grid();
-        var blocks = new List<(CellBlock Block, int Row, int Column)>();
-        var (height, width) = (0, 0);
-        foreach (var (top, bottom) in rowSpans)
-        {
-            width = 0;
-            foreach (var (left, right) in columnSpans)
-            {
-                blocks.Add((new CellBlock(source.Worksheet, new CellArea(top, left, bottom, right)), height, width));
-                width += right - left + 1;
-            }
-
-            height += bottom - top + 1;
-        }
-
-        var (rows, columns) = transpose ? (width, height) : (height, width);
+        var block = new CellBlock(source.Worksheet, source.Parts());
+        var (rows, columns) = transpose ? (block.ColumnCount, block.RowCount) : (block.RowCount, block.ColumnCount);
         foreach (var area in destination.CellAreas)
         {
             var isMultiple = area.RowCount % rows == 0 && area.ColumnCount % columns == 0;
@@ -246,11 +232,7 @@ public sealed partial class Range
             {
                 for (var left = area.Left; left <= right; left += columns)
                 {
-                    foreach (var (block, row, column) in blocks)
-                    {
-                        var (down, across) = transpose ? (column, row) : (row, column);
-                        block.Paste(destination.Worksheet, top + down, left + across, type, transpose);
-                    }
+                    block.Paste(destination.Worksheet, top, left, type, transpose);
                 }
             }
         }
@@ -258,14 +240,31 @@ public sealed partial class Range
         destination.Worksheet.Workbook.MarkChanged();
     }
 
-    /// <summary>The rows and columns of areas that line up like cells of a table.</summary>
-    private (List<(int First, int Last)> Rows, List<(int First, int Last)> Columns) Grid()
+    /// <summary>Places areas that line up like cells of a table next to one another.</summary>
+    private List<BlockPart> Parts()
     {
         var rows = CellAreas.Select(area => (area.Top, area.Bottom)).Distinct().Order().ToList();
         var columns = CellAreas.Select(area => (area.Left, area.Right)).Distinct().Order().ToList();
-        return (long)rows.Count * columns.Count == CellAreas.Distinct().LongCount() && AreSeparate(rows) && AreSeparate(columns)
-            ? (rows, columns)
-            : throw new InvalidOperationException("Only areas with the same rows or the same columns can be copied together.");
+        if ((long)rows.Count * columns.Count != CellAreas.Distinct().LongCount() || !AreSeparate(rows) || !AreSeparate(columns))
+        {
+            throw new InvalidOperationException("Only areas with the same rows or the same columns can be copied together.");
+        }
+
+        var parts = new List<BlockPart>();
+        var row = 0;
+        foreach (var (top, bottom) in rows)
+        {
+            var column = 0;
+            foreach (var (left, right) in columns)
+            {
+                parts.Add(new BlockPart(new CellArea(top, left, bottom, right), row, column));
+                column += right - left + 1;
+            }
+
+            row += bottom - top + 1;
+        }
+
+        return parts;
 
         static bool AreSeparate(List<(int First, int Last)> spans) =>
             spans.Zip(spans.Skip(1)).All(pair => pair.First.Last < pair.Second.First);

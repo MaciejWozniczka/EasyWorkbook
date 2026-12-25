@@ -184,7 +184,12 @@ public sealed partial class Range
 
         // Everything is read before writing, because the result usually covers the source.
         var lines = Worksheet.Data.CellsIn(FirstArea).Where(item => !item.Cell.IsEmpty)
-            .Select(item => (item.Row, Fields: splitter.Split(TextOf(item.Row, item.Column)))).ToList();
+            .Select(item => (item.Row, Fields: ReadValue(item.Row, item.Column, convertDates: true) switch
+            {
+                string text => splitter.Split(text),
+                double number => splitter.Split(number),
+                var value => [(value, false)],
+            })).ToList();
         var target = Destination ?? this;
         foreach (var (row, fields) in lines)
         {

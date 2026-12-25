@@ -42,6 +42,43 @@ public class MacroStyleTests : SheetTest
     }
 
     [Fact]
+    public void Selection_stays_when_panes_are_frozen_and_rows_inserted()
+    {
+        Ws.Frame.RemoveAllChildren<DocumentFormat.OpenXml.Spreadsheet.SheetViews>();
+        Ws.Rows[2].Select();
+        App.Selection.Insert();
+        Assert.Equal(("$2:$2", "$A$2"), (App.Selection.Address, App.ActiveCell.Address));
+
+        Ws.Range["B3"].Select();
+        App.ActiveWindow.FreezePanes = true;
+        Assert.Equal("$B$3", App.Selection.Address);
+        Assert.Equal((2, 1), (App.ActiveWindow.SplitRow, App.ActiveWindow.SplitColumn));
+        App.ActiveWindow.FreezePanes = false;
+        Assert.Equal("$B$3", App.Selection.Address);
+    }
+
+    [Fact]
+    public void File_with_unreadable_properties_can_be_saved()
+    {
+        using var stream = Wb.SaveValid();
+        using (var document = SpreadsheetDocument.Open(stream, isEditable: true))
+        {
+            using var content = new MemoryStream(Encoding.UTF8.GetBytes(
+                "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" "
+                + "xmlns:dcterms=\"http://purl.org/dc/terms/\"><dcterms:created>2026</dcterms:created></cp:coreProperties>"));
+            document.AddCoreFilePropertiesPart().FeedData(content);
+        }
+
+        stream.Position = 0;
+        var workbook = App.Workbooks.Open(stream);
+        workbook.Worksheets[1].Range["A1"].Value = 5;
+        using var saved = new MemoryStream();
+        workbook.SaveAs(saved);
+        saved.Position = 0;
+        Assert.Equal(5.0, App.Workbooks.Open(saved).Worksheets[1].Range["A1"].Value);
+    }
+
+    [Fact]
     public void Switches_of_the_window_are_accepted()
     {
         App.ScreenUpdating = false;

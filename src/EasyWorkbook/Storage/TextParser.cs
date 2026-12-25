@@ -13,12 +13,17 @@ internal sealed partial class TextParser
     public TextParser(string? decimalSeparator, string? thousandsSeparator)
     {
         _decimal = decimalSeparator is { Length: > 0 } ? decimalSeparator : _culture.NumberFormat.NumberDecimalSeparator;
+        if (thousandsSeparator == _decimal)
+        {
+            throw new ArgumentException("DecimalSeparator and ThousandsSeparator must be different.");
+        }
+
         var thousands = thousandsSeparator is { Length: > 0 } ? thousandsSeparator : _culture.NumberFormat.NumberGroupSeparator;
 
         // Cultures that group digits with a hard space are typed with a usual one.
-        var group = string.IsNullOrWhiteSpace(thousands) ? @"\s" : Regex.Escape(thousands);
+        var group = string.IsNullOrWhiteSpace(thousands) || thousands == _decimal ? @"\s" : Regex.Escape(thousands);
         _number = new Regex(
-            $@"^\s*(?<sign>[+-]?)(?<whole>\d{{1,3}}(?:{group}\d{{3}})+|\d*)(?:{Regex.Escape(_decimal)}(?<fraction>\d*))?(?<exponent>[eE][+-]?\d+)?(?<minus>-?)(?<percent>%?)\s*$",
+            $@"^\s*(?<sign>[+-]?)(?<whole>[0-9]{{1,3}}(?:{group}[0-9]{{3}})+|[0-9]*)(?:{Regex.Escape(_decimal)}(?<fraction>[0-9]*))?(?<exponent>[eE][+-]?[0-9]+)?(?<minus>-?)(?<percent>%?)\s*$",
             RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     }
 

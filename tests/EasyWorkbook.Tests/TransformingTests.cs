@@ -168,8 +168,54 @@ public class TransformingTests : SheetTest
         Assert.Equal([23, 26, 27, 28, 29, 30, 1], Ws.Range["C3:C9"].Select(cell => ((DateTime)cell.Value!).Day));
     }
 
+    [Fact]
+    public void Month_ends_and_steps_in_weekdays_are_kept()
+    {
+        Fill("A1:A2", "A1:A4", XlAutoFillType.xlFillDefault, new DateTime(2026, 4, 30), new DateTime(2026, 5, 31));
+        Assert.Equal([new DateTime(2026, 6, 30), new DateTime(2026, 7, 31)], Ws.Range["A3:A4"].Select(cell => cell.Value));
+
+        Fill("B1:B2", "B1:B4", XlAutoFillType.xlFillWeekdays, new DateTime(2026, 1, 5), new DateTime(2026, 1, 7));
+        Assert.Equal([new DateTime(2026, 1, 9), new DateTime(2026, 1, 13)], Ws.Range["B3:B4"].Select(cell => cell.Value));
+    }
+
+    [Fact]
+    public void Visible_cells_keep_one_rule()
+    {
+        Ws.Range["A1:A7"].Value = 1;
+        Ws.Range["A1:A7"].FormatConditions.AddColorScale(3);
+        Ws.Range["A2:A7"].Validation.Add(XlDVType.xlValidateList, Formula1: "a,b");
+        Ws.Rows[3].Hidden = true;
+        Ws.Rows[5].Hidden = true;
+        var target = Wb.Worksheets.Add();
+
+        Ws.Range["A1:A7"].SpecialCells(XlCellType.xlCellTypeVisible)!.Copy(target.Range["C2"]);
+
+        Assert.Equal("$C$2:$C$6", target.Cells.SpecialCells(XlCellType.xlCellTypeAllFormatConditions)?.Address);
+        Assert.Equal("$C$3:$C$6", target.Cells.SpecialCells(XlCellType.xlCellTypeAllValidation)?.Address);
+        Assert.Equal(1, target.Range["C2:C6"].FormatConditions.Count);
+        Wb.SaveValid();
+    }
+
+    [Fact]
+    public void Numbers_and_dates_in_cells_are_not_read_from_their_format()
+    {
+        Ws.Range["A1"].Value = 1234.5678;
+        Ws.Range["A2"].Value = Day;
+        Ws.Range["A3"].Value = 20261224;
+        Ws.Range["A1"].NumberFormat = "#,##0.00";
+        Ws.Range["A2"].NumberFormat = "mmm yyyy";
+
+        Ws.Range["A1:A2"].TextToColumns(Comma: true, Space: true);
+        Ws.Range["A3"].TextToColumns(FieldInfo: [(1, XlColumnDataType.xlYMDFormat)]);
+
+        Assert.Equal([1234.5678, Day, new DateTime(2026, 12, 24)], Ws.Range["A1:A3"].Select(cell => cell.Value));
+        Assert.Null(Ws.Range["B1"].Value);
+    }
+
     [Theory]
     [InlineData("Item 09", "Item 10", "Item 11")]
+    [InlineData("1999999999", "2000000000", "2000000001")]
+    [InlineData("12345678901234567890", "12345678901234567890", "12345678901234567890")]
     [InlineData("Q3", "Q4", "Q1")]
     [InlineData("2 days", "3 days", "4 days")]
     [InlineData("1st", "1st", "1st")]
@@ -216,6 +262,12 @@ public class TransformingTests : SheetTest
         Ws.Range["A1:A5"].Value = new[,] { { "1,234.5" }, { "1,2" }, { "12-" }, { "NaN" }, { "1.5E3" } };
         Ws.Range["A1:A5"].TextToColumns(Ws.Range["C1"], DecimalSeparator: ".", ThousandsSeparator: ",");
         Assert.Equal([1234.5, "1,2", -12.0, "NaN", 1500.0], Column("C1:C5"));
+
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        Ws.Range["A1:A2"].Value = new[,] { { "1,234" }, { "1.\u0663" } };
+        Ws.Range["A1:A2"].TextToColumns(Ws.Range["C1"], DecimalSeparator: ",");
+        Assert.Equal([1.234, "1.\u0663"], Column("C1:C2"));
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].TextToColumns(DecimalSeparator: ",", ThousandsSeparator: ","));
 
         Ws.Range["A1:A3"].Value = new[,] { { "12/24/26 a" }, { "20261224 b" }, { "x  y" } };
         Ws.Range["A1"].TextToColumns(Space: true, FieldInfo: [(1, XlColumnDataType.xlMDYFormat), (2, XlColumnDataType.xlSkipColumn)]);
