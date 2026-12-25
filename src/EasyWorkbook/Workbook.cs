@@ -11,8 +11,8 @@ public sealed partial class Workbook : IDisposable
     /// <summary>Days between the 1900 and 1904 date systems.</summary>
     private const int Date1904Offset = 1462;
 
-    /// <summary>The date part of values that hold only a time, as in VBA.</summary>
-    private static readonly DateTime TimeOnlyDate = new(1899, 12, 30);
+    /// <summary>The date stored as 0. Values that hold only a time have it, as in VBA.</summary>
+    private static readonly DateTime DayZero = new(1899, 12, 30);
 
     private static readonly Dictionary<XlFileFormat, (string Extension, SpreadsheetDocumentType Type)> Formats = new()
     {
@@ -204,7 +204,7 @@ public sealed partial class Workbook : IDisposable
     /// <exception cref="ArgumentException">Excel cannot show the date, because it is before the first day it knows.</exception>
     internal double ToSerial(DateTime date)
     {
-        var serial = date.Year < 1900 && date.Date != TimeOnlyDate ? -1 : date.ToOADate() - (Date1904 ? Date1904Offset : 0);
+        var serial = date < DayZero ? -1 : date.ToOADate() - (Date1904 ? Date1904Offset : 0);
         return serial >= 0
             ? serial
             : throw new ArgumentException($"Excel does not support dates before {(Date1904 ? 1904 : 1900)}: {date:yyyy-MM-dd}. Use null for an empty cell.");

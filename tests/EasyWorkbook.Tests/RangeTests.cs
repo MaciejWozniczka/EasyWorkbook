@@ -252,8 +252,11 @@ public class RangeTests : SheetTest
 
         Ws.Range["A2"].Value = new DateTime(1899, 12, 30, 12, 0, 0);
         Assert.Equal(0.5, Ws.Range["A2"].Value2);
+        Ws.Range["A3"].Value = TimeSpan.FromHours(30);
+        Ws.Range["A4"].Value = Ws.Range["A3"].Value;
+        Assert.Equal(1.25, Ws.Range["A4"].Value2);
         Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Value = default(DateTime));
-        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Value = new DateTime(1899, 12, 31));
+        Assert.Throws<ArgumentException>(() => Ws.Range["A1"].Value = new DateTime(1899, 12, 29));
     }
 
     [Fact]
