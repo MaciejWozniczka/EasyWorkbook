@@ -74,7 +74,7 @@ public class FormulaTextTests
     [InlineData("A:A", "A:A")]
     [InlineData("4:6", "4:9")]
     public void Inserting_three_rows_at_row_five(string area, string expected) =>
-        Assert.Equal(expected, StructuralEdit.Create("S", A1.Parse("5:7"), true, isInsert: true).Apply(A1.Parse(area))?.ToString());
+        Assert.Equal(expected, StructuralEdit.Create(A1.Parse("5:7"), true, isInsert: true).Apply(A1.Parse(area))?.ToString());
 
     [Theory]
     [InlineData("A5", null)]
@@ -83,7 +83,7 @@ public class FormulaTextTests
     [InlineData("A6:A10", "A5:A7")]
     [InlineData("A1:A6", "A1:A4")]
     public void Deleting_rows_five_to_seven(string area, string? expected) =>
-        Assert.Equal(expected, StructuralEdit.Create("S", A1.Parse("5:7"), true, isInsert: false).Apply(A1.Parse(area))?.ToString());
+        Assert.Equal(expected, StructuralEdit.Create(A1.Parse("5:7"), true, isInsert: false).Apply(A1.Parse(area))?.ToString());
 
     [Theory]
     [InlineData("XLOOKUP(A1,B:B,C:C)", "_xlfn.XLOOKUP(A1,B:B,C:C)")]

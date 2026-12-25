@@ -70,11 +70,17 @@ internal static class RuleStore
 
     /// <summary>Removes conditional formats from cells.</summary>
     public static void ClearFormats(S.Worksheet frame, IReadOnlyCollection<CellArea> cells) =>
-        Clear([.. frame.Elements<S.ConditionalFormatting>(), .. frame.Descendants<X14.ConditionalFormatting>()], cells);
+        Clear(FormatsIn(frame), cells);
 
     /// <summary>Removes data validation from cells.</summary>
     public static void ClearValidations(S.Worksheet frame, IReadOnlyCollection<CellArea> cells) =>
-        Clear([.. frame.Descendants<S.DataValidation>(), .. frame.Descendants<X14.DataValidation>()], cells);
+        Clear(ValidationsIn(frame), cells);
+
+    /// <summary>Cells with conditional formats.</summary>
+    public static IEnumerable<CellArea> FormatAreasIn(S.Worksheet frame) => FormatsIn(frame).SelectMany(AreasOf);
+
+    /// <summary>Cells with data validation.</summary>
+    public static IEnumerable<CellArea> ValidationAreasIn(S.Worksheet frame) => ValidationsIn(frame).SelectMany(AreasOf);
 
     /// <summary>
     /// Text of a formula stored in a rule. Numbers and dates may be given directly; text that is not a formula is
@@ -106,6 +112,12 @@ internal static class RuleStore
         : "=" + FutureFunctions.RemovePrefixes(text);
 
     public static string Quote(string text) => $"\"{text.Replace("\"", "\"\"")}\"";
+
+    private static List<OpenXmlElement> FormatsIn(S.Worksheet frame) =>
+        [.. frame.Elements<S.ConditionalFormatting>(), .. frame.Descendants<X14.ConditionalFormatting>()];
+
+    private static List<OpenXmlElement> ValidationsIn(S.Worksheet frame) =>
+        [.. frame.Descendants<S.DataValidation>(), .. frame.Descendants<X14.DataValidation>()];
 
     private static string ToText(object value) => Convert.ToString(value, CultureInfo.InvariantCulture)!;
 

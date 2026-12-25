@@ -52,6 +52,3 @@ internal sealed record CellFormula(string Text, string? ArrayReference = null, s
         FormulaText.Shift(Text, rows, columns),
         ArrayReference is null ? null : A1.Parse(ArrayReference).Offset(rows, columns).ToString());
 }
-
-/// <summary>A string with formatting inside the cell, kept as its original shared string XML.</summary>
-internal sealed record RichText(string Text, string Xml);

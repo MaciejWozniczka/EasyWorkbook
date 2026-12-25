@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using DocumentFormat.OpenXml.Packaging;
+using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace EasyWorkbook.Storage;
 
@@ -43,6 +44,7 @@ internal static partial class SharedStrings
         var text = new StringBuilder();
         var isRich = false;
         reader.MoveToContent();
+        var isInline = reader.LocalName == "is";
         reader.Read();
         while (!reader.EOF)
         {
@@ -69,7 +71,13 @@ internal static partial class SharedStrings
         }
 
         var plain = Unescape(text.ToString());
-        return isRich ? new RichText(plain, xml) : plain;
+        if (!isRich)
+        {
+            return plain;
+        }
+
+        // Strings stored inside a cell join the shared ones on save, where the element has another name.
+        return new RichText(plain, isInline ? new S.SharedStringItem { InnerXml = new S.InlineString(xml).InnerXml }.OuterXml : xml);
     }
 
     public static string Unescape(string text) =>

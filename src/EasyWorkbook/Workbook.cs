@@ -35,6 +35,7 @@ public sealed partial class Workbook : IDisposable
         FileFormat = Formats.Where(pair => pair.Value.Type == package.DocumentType).Select(pair => (XlFileFormat?)pair.Key).FirstOrDefault()
             ?? throw new InvalidDataException("Only regular workbooks and templates are supported.");
         Part = package.WorkbookPart ?? throw new InvalidDataException("The file does not contain a workbook.");
+        DocumentProperties.Normalize(package);
         StyleRegistry = new StyleRegistry(Part);
         Styles = new Styles(StyleRegistry);
         SharedStrings = Storage.SharedStrings.Read(Part);
@@ -83,6 +84,23 @@ public sealed partial class Workbook : IDisposable
 
     /// <summary>Sources of pivot tables.</summary>
     public PivotCaches PivotCaches => new(this);
+
+    /// <summary>Title, author and other properties of the file, for example <c>BuiltinDocumentProperties["Company"].Value</c>.</summary>
+    public DocumentProperties BuiltinDocumentProperties => new(this, _package);
+
+    /// <summary>Title of the file.</summary>
+    public string Title
+    {
+        get => (string)BuiltinDocumentProperties[nameof(Title)].Value!;
+        set => BuiltinDocumentProperties[nameof(Title)].Value = value;
+    }
+
+    /// <summary>Author of the file.</summary>
+    public string Author
+    {
+        get => (string)BuiltinDocumentProperties[nameof(Author)].Value!;
+        set => BuiltinDocumentProperties[nameof(Author)].Value = value;
+    }
 
     /// <summary>The worksheet shown when the file is opened.</summary>
     public Worksheet ActiveSheet => Worksheets.Active;
@@ -318,6 +336,8 @@ public sealed partial class Workbook : IDisposable
         using var buffer = new MemoryStream();
         using (var copy = _package.Clone(buffer, isEditable: true))
         {
+            DocumentProperties.Copy(_package, copy);
+
             // Changing the type replaces the workbook part, so it is done on the copy.
             var type = Formats[FileFormat].Type;
             if (copy.DocumentType != type)

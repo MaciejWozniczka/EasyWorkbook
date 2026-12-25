@@ -36,8 +36,11 @@ public sealed partial class Range
 
     /// <summary>Repeats the last <see cref="Find(object, Range, XlFindLookIn, XlLookAt, XlSearchOrder, XlSearchDirection, bool)"/>.</summary>
     /// <param name="After">Cell after which to continue.</param>
-    public Range? FindNext(Range? After = null) => Find(
-        Application.LastFind ?? throw new InvalidOperationException("Call Find before FindNext."), After);
+    public Range? FindNext(Range? After = null) => Find(LastFind, After);
+
+    /// <summary>Same as <see cref="FindNext"/>, but searches backward.</summary>
+    /// <param name="After">Cell before which to continue.</param>
+    public Range? FindPrevious(Range? After = null) => Find(LastFind with { Direction = XlSearchDirection.xlPrevious }, After);
 
     /// <summary>Replaces text in constants and formulas and tells whether anything was found.</summary>
     /// <param name="What">Text to find, with the same wildcards as in Find.</param>
@@ -84,6 +87,8 @@ public sealed partial class Range
 
         return isFound;
     }
+
+    private FindCriteria LastFind => Application.LastFind ?? throw new InvalidOperationException("Call Find first.");
 
     private static string? Content(Cell cell) => cell.Formula is { } formula
         ? "=" + formula.Text

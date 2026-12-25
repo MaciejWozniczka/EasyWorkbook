@@ -28,7 +28,11 @@ public sealed partial class Range
     public Font Font => new(new FormatPart<S.Font>(
         Styles.Theme,
         () => StylesInUse().Select(Styles.FontOf).ToHashSet(),
-        change => ChangeFormat(style => Styles.WithFont(style, change))));
+        change =>
+        {
+            ChangeFormat(style => Styles.WithFont(style, change));
+            ChangeCharacters(change);
+        }));
 
     /// <summary>Fill of the cells.</summary>
     public Interior Interior => new(new FormatPart<S.Fill>(
@@ -304,6 +308,19 @@ public sealed partial class Range
             }
 
             return result;
+        }
+    }
+
+    /// <summary>Characters with a format of their own would not show the change of the cell.</summary>
+    private void ChangeCharacters(Action<S.Font> change)
+    {
+        foreach (var (_, _, cell) in CellAreas.SelectMany(Worksheet.Data.CellsIn))
+        {
+            if (cell.Value is RichText text)
+            {
+                var font = Styles.FontOf(cell.Style);
+                cell.Value = RichText.FromRuns(text.ToRuns().Select(run => run.Font is null ? run : run.WithFont(font, change)));
+            }
         }
     }
 

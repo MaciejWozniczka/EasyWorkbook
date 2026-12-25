@@ -11,7 +11,7 @@ internal static class CellMover
         var (rows, columns) = (top - area.Top, left - area.Left);
         var targetArea = area.Offset(rows, columns);
         var moved = source.Data.CellsIn(area).ToList();
-        var rules = new RuleBlock(source, area);
+        var rules = new RuleBlock(source, [new BlockPart(area)]);
         source.Data.Remove(area);
         target.Data.Remove(targetArea);
         rules.Clear();

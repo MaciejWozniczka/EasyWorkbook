@@ -6,17 +6,22 @@
     <Using Include="EasyWorkbook.MsoAutoShapeType" Static="true" />
     <Using Include="EasyWorkbook.MsoLineDashStyle" Static="true" />
     <Using Include="EasyWorkbook.MsoShapeType" Static="true" />
+    <Using Include="EasyWorkbook.MsoTextOrientation" Static="true" />
     <Using Include="EasyWorkbook.MsoThemeColorIndex" Static="true" />
     <Using Include="EasyWorkbook.XlAboveBelow" Static="true" />
+    <Using Include="EasyWorkbook.XlAutoFillType" Static="true" />
     <Using Include="EasyWorkbook.XlAutoFilterOperator" Static="true" />
     <Using Include="EasyWorkbook.XlAxisGroup" Static="true" />
     <Using Include="EasyWorkbook.XlAxisType" Static="true" />
     <Using Include="EasyWorkbook.XlBorderWeight" Static="true" />
     <Using Include="EasyWorkbook.XlBordersIndex" Static="true" />
     <Using Include="EasyWorkbook.XlCVError" Static="true" />
+    <Using Include="EasyWorkbook.XlCalculation" Static="true" />
     <Using Include="EasyWorkbook.XlCalculationState" Static="true" />
+    <Using Include="EasyWorkbook.XlCellType" Static="true" />
     <Using Include="EasyWorkbook.XlChartType" Static="true" />
     <Using Include="EasyWorkbook.XlColorIndex" Static="true" />
+    <Using Include="EasyWorkbook.XlColumnDataType" Static="true" />
     <Using Include="EasyWorkbook.XlConditionValueTypes" Static="true" />
     <Using Include="EasyWorkbook.XlConsolidationFunction" Static="true" />
     <Using Include="EasyWorkbook.XlContainsOperator" Static="true" />
@@ -55,7 +60,10 @@
     <Using Include="EasyWorkbook.XlSearchOrder" Static="true" />
     <Using Include="EasyWorkbook.XlSheetVisibility" Static="true" />
     <Using Include="EasyWorkbook.XlSortOrder" Static="true" />
+    <Using Include="EasyWorkbook.XlSpecialCellsValue" Static="true" />
     <Using Include="EasyWorkbook.XlSubtotalLocationType" Static="true" />
+    <Using Include="EasyWorkbook.XlTextParsingType" Static="true" />
+    <Using Include="EasyWorkbook.XlTextQualifier" Static="true" />
     <Using Include="EasyWorkbook.XlThemeColor" Static="true" />
     <Using Include="EasyWorkbook.XlTickLabelPosition" Static="true" />
     <Using Include="EasyWorkbook.XlTopBottom" Static="true" />

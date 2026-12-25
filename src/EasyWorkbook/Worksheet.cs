@@ -121,6 +121,12 @@ public sealed partial class Worksheet
     /// <summary>Print settings.</summary>
     public PageSetup PageSetup => new(this);
 
+    /// <summary>Page breaks between rows, set by hand.</summary>
+    public HPageBreaks HPageBreaks => new(this);
+
+    /// <summary>Page breaks between columns, set by hand.</summary>
+    public VPageBreaks VPageBreaks => new(this);
+
     /// <summary>The tab of the sheet.</summary>
     public Tab Tab => new(this);
 
@@ -222,6 +228,14 @@ public sealed partial class Worksheet
         SheetCopier.Copy(this, target, Before, After).Activate();
     }
 
+    /// <summary>Removes page breaks set by hand.</summary>
+    public void ResetAllPageBreaks()
+    {
+        Frame.RemoveAllChildren<S.RowBreaks>();
+        Frame.RemoveAllChildren<S.ColumnBreaks>();
+        Workbook.Saved = false;
+    }
+
     /// <summary>Pastes the range copied with <see cref="EasyWorkbook.Range.Copy"/>.</summary>
     /// <param name="Destination">Top left cell of the target.</param>
     public void Paste(Range Destination)
@@ -230,27 +244,58 @@ public sealed partial class Worksheet
         Destination.PasteSpecial();
     }
 
-    internal void SetSelection(Range range)
+    /// <summary>The selected cells; A1 when the file does not name any.</summary>
+    internal Range Selection => Parse(SelectionElement?.SequenceOfReferences?.InnerText) ?? ActiveCell;
+
+    internal Range ActiveCell => Parse(SelectionElement?.ActiveCell?.Value) ?? Cells[1];
+
+    /// <summary>The first view of the sheet. A file may have none.</summary>
+    internal S.SheetView View
     {
-        foreach (var view in Frame.GetFirstChild<S.SheetViews>()?.Elements<S.SheetView>() ?? [])
+        get
+        {
+            var views = Frame.GetOrAddChild<S.SheetViews>();
+            return views.GetFirstChild<S.SheetView>() ?? views.AppendChild(new S.SheetView { WorkbookViewId = 0 });
+        }
+    }
+
+    private S.Selection? SelectionElement
+    {
+        get
+        {
+            // With frozen panes there is one selection for each pane; a missing name means the top left one.
+            var view = Frame.GetFirstChild<S.SheetViews>()?.GetFirstChild<S.SheetView>();
+            var active = view?.Pane?.ActivePane?.Value ?? S.PaneValues.TopLeft;
+            return view?.Elements<S.Selection>().FirstOrDefault(item => (item.Pane?.Value ?? S.PaneValues.TopLeft) == active);
+        }
+    }
+
+    internal void SetSelection(Range range, Range activeCell)
+    {
+        _ = View;
+        foreach (var view in Frame.GetFirstChild<S.SheetViews>()!.Elements<S.SheetView>())
         {
             view.RemoveAllChildren<S.Selection>();
             view.AddChild(new S.Selection
             {
                 Pane = view.Pane?.ActivePane?.Value,
-                ActiveCell = A1.CellName(range.Row, range.Column),
+                ActiveCell = A1.CellName(activeCell.Row, activeCell.Column),
                 SequenceOfReferences = new ListValue<StringValue>(range.CellAreas.Select(area => new StringValue(area.ToString()))),
             });
         }
     }
 
+    /// <summary>Format of a cell, also of one that is not stored.</summary>
+    internal uint StyleAt(int row, int column) =>
+        Data.Find(row, column)?.Style ?? Data.FindRow(row)?.Style ?? ColumnStore.StyleOf(column);
+
     internal Cell CellAt(int row, int column) => Data.GetOrAdd(row, column, ColumnStore.StyleOf);
 
     /// <summary>Inserts or deletes cells and corrects everything that points at them.</summary>
-    internal void Apply(StructuralEdit edit)
+    internal void Apply(params StructuralEdit[] edits)
     {
-        Data.Apply(edit);
-        WorkbookReferences.Apply(Workbook, edit);
+        Array.ForEach(edits, Data.Apply);
+        WorkbookReferences.Apply(this, edits);
         Workbook.MarkChanged();
     }
 
@@ -263,6 +308,8 @@ public sealed partial class Worksheet
         SheetXml.Save(Part, Frame, Data, strings);
         return Data.CellsIn(CellArea.Sheet).Any(item => item.Cell.Formula is not null);
     }
+
+    private Range? Parse(string? areas) => AreaList.Parse(areas) is { Count: > 0 } parsed ? new Range(this, [.. parsed]) : null;
 
     private void Load()
     {

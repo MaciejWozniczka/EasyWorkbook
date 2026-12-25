@@ -6,13 +6,13 @@ namespace EasyWorkbook.Formulas;
 /// Inserting or deleting cells: everything inside the band from <paramref name="Start"/> on moves
 /// by <paramref name="Count"/> along one axis.
 /// </summary>
-internal sealed record StructuralEdit(string Sheet, bool AlongRows, bool IsInsert, int Start, int Count, int BandStart, int BandEnd)
+internal sealed record StructuralEdit(bool AlongRows, bool IsInsert, int Start, int Count, int BandStart, int BandEnd)
 {
     private int Max => AlongRows ? CellArea.MaxRow : CellArea.MaxColumn;
 
-    public static StructuralEdit Create(string sheet, CellArea area, bool alongRows, bool isInsert) => alongRows
-        ? new StructuralEdit(sheet, true, isInsert, area.Top, area.RowCount, area.Left, area.Right)
-        : new StructuralEdit(sheet, false, isInsert, area.Left, area.ColumnCount, area.Top, area.Bottom);
+    public static StructuralEdit Create(CellArea area, bool alongRows, bool isInsert) => alongRows
+        ? new StructuralEdit(true, isInsert, area.Top, area.RowCount, area.Left, area.Right)
+        : new StructuralEdit(false, isInsert, area.Left, area.ColumnCount, area.Top, area.Bottom);
 
     /// <summary>True when entire rows or columns move.</summary>
     public bool IsEntire => BandStart == 1 && BandEnd == (AlongRows ? CellArea.MaxColumn : CellArea.MaxRow);
